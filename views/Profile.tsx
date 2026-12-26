@@ -1,345 +1,55 @@
-
-import React, { useState, useEffect } from 'react';
-import { User, Interest, Theme, ViewState, Post } from '../types';
+import { Coins, Images, MapPin, Moon, Pencil, Settings as Gear, Sun } from 'lucide-react';
+import { useState } from 'react';
+import { Avatar, PersonName } from '../components/Avatar';
 import { Button } from '../components/Button';
-import { TagInput } from '../components/TagInput';
 import { Input } from '../components/Input';
-import { Edit2, MapPin, Calendar, Award, CheckCircle, Settings, Moon, Sun, Camera, Grid, List, Image as ImageIcon, Wand2, Coins, Plus } from 'lucide-react';
-import { ToastType } from '../components/Toast';
-import { Avatar } from '../components/Avatar';
-import { PostCard } from '../components/PostCard';
-import { VerifiedBadge } from '../components/VerifiedBadge';
-import { enhanceBio } from '../services/geminiService';
+import { PostList } from '../components/PostCard';
+import { Loading } from '../components/Skeleton';
+import { TagInput } from '../components/TagInput';
+import { address, go, useApp, useData, useTry } from '../lib/app';
+import { month } from '../lib/format';
 import { api } from '../services/api';
-import { Skeleton } from '../components/Skeleton';
+import { picture } from '../services/client';
+import type { Theme } from '../types';
+import { AvatarPicker } from './Onboarding';
 
-interface ProfileProps {
-  user: User;
-  isOwnProfile?: boolean;
-  theme?: Theme;
-  toggleTheme?: () => void;
-  setView?: (view: ViewState) => void;
-  onShowToast?: (message: string, type: ToastType) => void;
-  onUpdateUser?: (updates: Partial<User>) => void;
-}
-
-export const Profile: React.FC<ProfileProps> = ({ user: initialUser, isOwnProfile = true, theme, toggleTheme, setView, onShowToast, onUpdateUser }) => {
-  const [isEditing, setIsEditing] = useState(false);
-  const [user, setUser] = useState(initialUser);
-  const [tempUser, setTempUser] = useState(initialUser);
-  const [activeTab, setActiveTab] = useState<'posts' | 'about' | 'media'>('posts');
-  const [isEnhancingBio, setIsEnhancingBio] = useState(false);
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [loadingPosts, setLoadingPosts] = useState(false);
-  const [media, setMedia] = useState<string[]>([]);
-
-  useEffect(() => {
-      // Fetch posts specific to this user
-      const fetchPosts = async () => {
-          setLoadingPosts(true);
-          try {
-              const data = await api.posts.getByUser(user.id);
-              setPosts(data);
-          } catch (e) {
-              console.error(e);
-          } finally {
-              setLoadingPosts(false);
-          }
-      };
-      
-      const fetchMedia = async () => {
-          try {
-              const data = await api.users.getMedia(user.id);
-              setMedia(data);
-          } catch (e) { console.error(e); }
-      };
-
-      if (activeTab === 'posts') {
-          fetchPosts();
-      } else if (activeTab === 'media') {
-          fetchMedia();
-      }
-  }, [user.id, activeTab]);
-
-  const handleSave = () => {
-    setUser(tempUser);
-    if (onUpdateUser) onUpdateUser(tempUser);
-    setIsEditing(false);
-    onShowToast?.("Profile updated successfully", "success");
-  };
-
-  const handleCancel = () => {
-    setTempUser(user);
-    setIsEditing(false);
-  };
-
-  const updateInterests = (newInterests: Interest[]) => {
-    setTempUser({ ...tempUser, interests: newInterests });
-  };
-  
-  const handleAvatarClick = () => {
-      if (!isEditing) return;
-      const newAvatar = `https://picsum.photos/seed/${Date.now()}/200/200`;
-      setTempUser({ ...tempUser, avatar: newAvatar });
-  };
-
-  const handleAiEnhanceBio = async () => {
-      if (!tempUser.bio) return;
-      setIsEnhancingBio(true);
-      const enhanced = await enhanceBio(tempUser.bio, tempUser.interests.map(i => i.name));
-      setTempUser({ ...tempUser, bio: enhanced });
-      setIsEnhancingBio(false);
-      onShowToast?.("Bio enhanced with AI magic!", "success");
-  };
-
-  const levelProgress = (user.points % 1000) / 10; 
-
+export const Profile = ({ theme, toggleTheme }: { theme: Theme; toggleTheme: () => void }) => {
+  const { me, openCoins } = useApp(), [editing, setEditing] = useState(false), [tab, setTab] = useState<'posts' | 'pictures'>('posts');
+  const posts = useData(() => api.posts.getByUser(me.id), me.id, ['feed']), media = useData(() => api.users.getMedia(me.id), me.id, ['feed']), here = me.points % 100;
+  if (editing) return <Edit onDone={() => setEditing(false)} />;
   return (
-    <div className="p-4 md:p-8 xl:p-10 max-w-6xl mx-auto animate-in fade-in w-full">
-      
-      {/* Header Card */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 md:p-10 shadow-sm border border-slate-100 dark:border-slate-800 mb-6 md:mb-8 relative overflow-hidden">
-        <div className="absolute top-0 left-0 w-full h-24 md:h-32 bg-gradient-to-r from-indigo-500 to-purple-600 opacity-90"></div>
-        
-        <div className="relative pt-12 md:pt-16 flex flex-col md:flex-row items-center md:items-end gap-4 md:gap-6 text-center md:text-left">
-            <div className="relative shrink-0 group cursor-pointer" onClick={handleAvatarClick}>
-                <Avatar 
-                    src={isEditing ? tempUser.avatar : user.avatar} 
-                    alt={user.name} 
-                    size="2xl" 
-                    className="border-4 border-white dark:border-slate-900 shadow-md bg-white"
-                />
-                {isEditing && (
-                    <div className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity border-4 border-transparent">
-                        <Camera className="text-white" />
-                    </div>
-                )}
-                {!isEditing && isOwnProfile && (
-                     <button onClick={(e) => { e.stopPropagation(); setIsEditing(true); }} className="absolute bottom-0 right-0 bg-indigo-600 text-white p-2 rounded-full shadow-lg hover:bg-indigo-700 md:hidden">
-                        <Edit2 size={16} />
-                    </button>
-                )}
-            </div>
-            
-            <div className="flex-1 mb-2">
-                <h1 className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-white flex items-center justify-center md:justify-start gap-2">
-                    {isEditing ? tempUser.name : user.name}
-                    {user.isVerified && <VerifiedBadge size={24} />}
-                </h1>
-                <div className="flex flex-wrap justify-center md:justify-start items-center gap-3 md:gap-4 text-slate-500 dark:text-slate-400 mt-2 md:mt-1 text-sm">
-                    <span className="flex items-center gap-1"><MapPin size={14} /> {isEditing ? tempUser.location : user.location}</span>
-                    <span className="flex items-center gap-1"><Calendar size={14} /> Joined {user.joinedDate}</span>
-                    {user.isAdmin && <span className="bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400 px-2 py-0.5 rounded text-xs font-bold uppercase">Admin</span>}
-                </div>
-            </div>
-
-            {isOwnProfile && !isEditing && (
-                <div className="flex flex-col md:flex-row gap-3 w-full md:w-auto mt-4 md:mt-0">
-                    <Button variant="secondary" className="bg-amber-500 hover:bg-amber-600 text-white border-none" icon={<Coins size={16}/>}>
-                        {user.coins} Coins
-                    </Button>
-                    <Button onClick={() => setIsEditing(true)} variant="outline" className="hidden md:flex">Edit Profile</Button>
-                </div>
-            )}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
-        
-        {/* Left Column: Stats & Gamification */}
-        <div className="space-y-6 md:space-y-8 order-2 md:order-1 lg:order-1">
-             {/* Gamification Card */}
-             <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-sm border border-slate-100 dark:border-slate-800">
-                <h3 className="font-bold text-lg text-slate-900 dark:text-white mb-4 flex items-center gap-2">
-                    <Award className="text-amber-500" /> Circle Status
-                </h3>
-                
-                <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-medium text-slate-600 dark:text-slate-300">Level {user.level}</span>
-                    <span className="text-xs text-slate-400">{user.points} XP</span>
-                </div>
-                <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full mb-6 overflow-hidden">
-                    <div className="h-full bg-gradient-to-r from-amber-400 to-orange-500 rounded-full" style={{ width: `${levelProgress}%` }}></div>
-                </div>
-
-                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Earned Badges</h4>
-                <div className="grid grid-cols-4 gap-2">
-                    {user.badges.map(badge => (
-                        <div key={badge.id} className="aspect-square rounded-xl flex items-center justify-center text-2xl bg-slate-50 dark:bg-slate-800 tooltip cursor-help transition-transform hover:scale-105" title={badge.name}>
-                            {badge.icon}
-                        </div>
-                    ))}
-                    {user.badges.length === 0 && <p className="text-xs text-slate-400 col-span-4">No badges yet. Join events to earn!</p>}
-                </div>
-            </div>
-            
-            {/* Settings (Mobile Only) */}
-            {isOwnProfile && (
-                <div className="lg:hidden bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-sm border border-slate-100 dark:border-slate-800">
-                    <h3 className="font-bold text-lg text-slate-900 dark:text-white mb-4 flex items-center gap-2">
-                        <Settings className="text-slate-400" size={20} /> Settings
-                    </h3>
-                    <div className="space-y-3">
-                         {setView && (
-                             <button onClick={() => setView('SETTINGS')} className="w-full text-left px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors flex justify-between items-center">
-                                <span>Account & Privacy</span>
-                                <Settings size={16} />
-                             </button>
-                         )}
-                         {toggleTheme && (
-                             <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800">
-                                <span className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
-                                    {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />} Appearance
-                                </span>
-                                <button onClick={toggleTheme} className="text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/50 px-3 py-1.5 rounded-lg">
-                                    {theme === 'light' ? 'Switch Dark' : 'Switch Light'}
-                                </button>
-                             </div>
-                         )}
-                    </div>
-                </div>
-            )}
-        </div>
-
-        {/* Right Column: Tabbed Content */}
-        <div className="md:col-span-1 lg:col-span-2 space-y-6 md:space-y-8 order-1 md:order-2 lg:order-2">
-            
-            {/* Tabs */}
-            {!isEditing && (
-                <div className="flex gap-2 border-b border-slate-200 dark:border-slate-800 pb-1">
-                    <button 
-                        onClick={() => setActiveTab('posts')}
-                        className={`px-4 py-2 font-medium text-sm rounded-lg transition-colors flex items-center gap-2 ${activeTab === 'posts' ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400'}`}
-                    >
-                        <List size={16} /> Posts
-                    </button>
-                    <button 
-                        onClick={() => setActiveTab('about')}
-                        className={`px-4 py-2 font-medium text-sm rounded-lg transition-colors flex items-center gap-2 ${activeTab === 'about' ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400'}`}
-                    >
-                        <CheckCircle size={16} /> About
-                    </button>
-                    <button 
-                        onClick={() => setActiveTab('media')}
-                        className={`px-4 py-2 font-medium text-sm rounded-lg transition-colors flex items-center gap-2 ${activeTab === 'media' ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400'}`}
-                    >
-                        <ImageIcon size={16} /> Media
-                    </button>
-                </div>
-            )}
-
-            {/* Editing Form */}
-            {isEditing && (
-                 <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-sm border border-slate-100 dark:border-slate-800 space-y-6">
-                     <h3 className="font-bold text-lg text-slate-900 dark:text-white">Edit Profile</h3>
-                     
-                     <div className="grid md:grid-cols-2 gap-4">
-                        <Input 
-                            label="Full Name" 
-                            value={tempUser.name} 
-                            onChange={(e) => setTempUser({...tempUser, name: e.target.value})}
-                        />
-                        <Input 
-                            label="Location" 
-                            value={tempUser.location} 
-                            onChange={(e) => setTempUser({...tempUser, location: e.target.value})}
-                        />
-                     </div>
-                     
-                     <div>
-                         <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Bio</label>
-                         <div className="relative">
-                            <textarea 
-                                className="w-full h-32 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900 outline-none resize-none"
-                                value={tempUser.bio}
-                                onChange={(e) => setTempUser({...tempUser, bio: e.target.value})}
-                            />
-                            <button 
-                                onClick={handleAiEnhanceBio}
-                                disabled={isEnhancingBio || !tempUser.bio}
-                                className="absolute bottom-3 right-3 p-2 bg-indigo-50 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900 transition-colors tooltip flex items-center gap-1 text-xs font-bold"
-                                title="Enhance with AI"
-                            >
-                                {isEnhancingBio ? <Wand2 size={14} className="animate-spin" /> : <Wand2 size={14} />}
-                                AI Rewrite
-                            </button>
-                         </div>
-                     </div>
-                     
-                     <div>
-                         <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Interests</label>
-                         <TagInput interests={tempUser.interests} onChange={updateInterests} />
-                     </div>
-
-                     <div className="flex justify-end gap-4 pt-4 border-t border-slate-100 dark:border-slate-800">
-                        <Button variant="ghost" onClick={handleCancel}>Cancel</Button>
-                        <Button onClick={handleSave} icon={<CheckCircle size={18} />}>Save Changes</Button>
-                    </div>
-                 </div>
-            )}
-
-            {/* Tab Content: Posts */}
-            {!isEditing && activeTab === 'posts' && (
-                <div className="space-y-6">
-                    {loadingPosts ? (
-                        <Skeleton height={200} variant="rectangular" />
-                    ) : posts.length > 0 ? (
-                        posts.map(post => (
-                            <PostCard key={post.id} post={post} currentUser={user} />
-                        ))
-                    ) : (
-                        <div className="text-center py-10 text-slate-400 dark:text-slate-500 bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800">
-                            <p>No posts yet.</p>
-                        </div>
-                    )}
-                </div>
-            )}
-
-            {/* Tab Content: About */}
-            {!isEditing && activeTab === 'about' && (
-                <div className="space-y-6">
-                    <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-sm border border-slate-100 dark:border-slate-800">
-                        <h3 className="font-bold text-lg text-slate-900 dark:text-white mb-4">Bio</h3>
-                        <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{user.bio}</p>
-                    </div>
-
-                    <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-sm border border-slate-100 dark:border-slate-800">
-                        <div className="flex justify-between items-center mb-6">
-                            <h3 className="font-bold text-lg text-slate-900 dark:text-white">Interests</h3>
-                            <span className="text-xs text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-full">
-                                {user.interests.length} Tags
-                            </span>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                            {user.interests.map(interest => (
-                                <span key={interest.id} className="px-3 py-1.5 md:px-4 md:py-2 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 rounded-xl text-sm font-medium border border-indigo-100 dark:border-indigo-800/50">
-                                    {interest.name}
-                                </span>
-                            ))}
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Tab Content: Media */}
-            {!isEditing && activeTab === 'media' && (
-                <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-sm border border-slate-100 dark:border-slate-800">
-                    <h3 className="font-bold text-lg text-slate-900 dark:text-white mb-4">Shared Photos</h3>
-                    {media.length > 0 ? (
-                        <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                            {media.map((src, index) => (
-                                <div key={index} className="aspect-square rounded-xl overflow-hidden cursor-pointer hover:opacity-90 transition-opacity">
-                                    <img src={src} alt="Shared media" className="w-full h-full object-cover" />
-                                </div>
-                            ))}
-                        </div>
-                    ) : (
-                        <p className="text-slate-500 text-sm">No media shared yet.</p>
-                    )}
-                </div>
-            )}
-        </div>
+    <div className="page">
+      <section className="card flex flex-col items-center gap-6 p-6 text-center sm:flex-row sm:text-left md:p-8">
+        <Avatar person={me} size="2xl" />
+        <div className="min-w-0 flex-1"><h1 className="flex justify-center text-3xl font-extrabold sm:justify-start"><PersonName person={me} /></h1><p className="muted mt-1 flex flex-wrap items-center justify-center gap-x-4 text-sm sm:justify-start"><span>@{me.username}</span>{me.location && <span className="flex items-center gap-1"><MapPin size={15} />{me.location}</span>}<span>Here since {month(me.joined)}</span></p>{me.bio && <p className="mt-3 max-w-xl [overflow-wrap:anywhere]">{me.bio}</p>}<div className="mt-4 flex flex-wrap justify-center gap-2 sm:justify-start">{me.interests.map(i => <span key={i.id} className="tag">{i.name}</span>)}</div></div>
+        <div className="flex gap-2 sm:flex-col"><Button size="sm" icon={<Pencil size={16} />} onClick={() => setEditing(true)}>Edit profile</Button><Button size="sm" variant="outline" icon={<Coins size={16} />} onClick={openCoins}>{me.coins} coins</Button></div>
+      </section>
+      <div className="mt-8 grid gap-8 lg:grid-cols-3">
+        <aside className="space-y-6">
+          <section className="card p-6"><h2 className="text-lg font-bold">Level {me.level}</h2><div className="mt-3 flex gap-1" role="img" aria-label={`${here} of 100 points to the next level`}>{Array.from({ length: 10 }, (_, i) => <span key={i} className={`hex h-7 flex-1 ${here >= (i + 1) * 10 ? 'bg-honey-400' : 'bg-slate-200 dark:bg-slate-700'}`} />)}</div><p className="muted mt-2 text-sm">{100 - here} points to level {me.level + 1}. You earn them by posting, commenting, meeting people and joining events.</p>
+            <h3 className="mb-2 mt-6 font-bold">Badges</h3>{me.badges.length ? <ul className="space-y-2 text-sm">{me.badges.map(b => <li key={b.id} className="flex items-center gap-3"><span className="text-2xl" aria-hidden="true">{b.icon}</span><span><strong className="block text-slate-900 dark:text-white">{b.name}</strong><span className="muted">{b.description}</span></span></li>)}</ul> : <p className="muted text-sm">None yet. Your first post earns one.</p>}</section>
+          <section className="card divide-y divide-slate-200 lg:hidden dark:divide-slate-800"><a href={address('settings')} className="flex items-center gap-3 p-4 font-medium"><Gear size={20} />Settings</a><button type="button" onClick={toggleTheme} className="flex w-full items-center gap-3 p-4 font-medium">{theme === 'light' ? <Moon size={20} /> : <Sun size={20} />}{theme === 'light' ? 'Use dark colours' : 'Use light colours'}</button></section>
+        </aside>
+        <section className="lg:col-span-2" aria-label="What you shared">
+          <div className="mb-5 flex gap-2">{([['posts', 'Your posts'], ['pictures', 'Pictures']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={`chip ${tab === k ? 'on' : ''}`}>{l}</button>)}</div>
+          {tab === 'posts' ? (!posts.data ? <Loading error={posts.error} retry={posts.reload} /> : posts.data.length ? <PostList posts={posts.data} onChange={posts.setData} /> : <div className="card p-8 text-center"><p className="muted mb-4">You have not posted yet.</p><Button variant="outline" onClick={() => go('home')}>Write your first post</Button></div>)
+            : !media.data ? <Loading error={media.error} /> : media.data.length ? <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">{media.data.map(m => <li key={m.post}><a href={address('post', m.post)}><img src={picture(m.image)} alt="Open the post with this picture" loading="lazy" className="aspect-square w-full rounded-xl object-cover" /></a></li>)}</ul> : <p className="card muted flex items-center justify-center gap-2 p-8"><Images size={20} />Pictures from your posts collect here.</p>}
+        </section>
       </div>
     </div>
+  );
+};
+
+const Edit = ({ onDone }: { onDone: () => void }) => {
+  const { me, setMe, pictures } = useApp(), attempt = useTry(), [v, set] = useState({ name: me.name, location: me.location, bio: me.bio, avatar: me.avatar, interests: me.interests }), [busy, setBusy] = useState(false), enough = v.interests.filter(i => i.hobby !== undefined).length > 2;
+  const save = async () => { setBusy(true); const m = await attempt(() => api.users.updateProfile(v), 'Profile saved.'); setBusy(false); if (m) { setMe(m); onDone(); } };
+  return (
+    <div className="page max-w-3xl"><h1 className="mb-6 text-3xl font-extrabold tracking-tight">Edit profile</h1><div className="card space-y-6 p-6 sm:p-8">
+      {pictures && <AvatarPicker name={v.name} value={v.avatar} onChange={avatar => set({ ...v, avatar })} />}
+      <div className="grid gap-5 sm:grid-cols-2"><Input label="Your name" maxLength={40} value={v.name} onChange={e => set({ ...v, name: e.target.value })} /><Input label="Where you are" maxLength={40} value={v.location} onChange={e => set({ ...v, location: e.target.value })} /></div>
+      <div><label className="label" htmlFor="bio">About you</label><textarea id="bio" className="field h-28 resize-none" maxLength={300} value={v.bio} onChange={e => set({ ...v, bio: e.target.value })} /></div>
+      <div><h2 className="label">What you like</h2><TagInput interests={v.interests} onChange={interests => set({ ...v, interests })} /></div>
+      <div className="flex items-center justify-end gap-3">{!enough && <p className="mr-auto text-sm">Pick at least 3 hobbies.</p>}<Button variant="ghost" onClick={onDone}>Cancel</Button><Button isLoading={busy} disabled={!enough || !v.name.trim()} onClick={save}>Save</Button></div>
+    </div></div>
   );
 };

@@ -1,129 +1,53 @@
-
-import React, { useState } from 'react';
-import { User, Interest } from '../types';
+import { Camera } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { HOBBIES } from 'yourinternetcompanion-backend';
+import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
 import { Input } from '../components/Input';
 import { TagInput } from '../components/TagInput';
-import { Avatar } from '../components/Avatar';
-import { ArrowRight, Check, Sparkles } from 'lucide-react';
-import { enhanceBio } from '../services/geminiService';
+import { first, people } from '../lib/format';
+import { useApp, useTry } from '../lib/app';
+import { readPicks } from '../lib/picks';
+import { shrink } from '../lib/picture';
+import { api } from '../services/api';
+import type { Interest } from '../types';
 
-interface OnboardingProps {
-  user: User;
-  onComplete: (updatedUser: Partial<User>) => void;
-}
-
-export const Onboarding: React.FC<OnboardingProps> = ({ user, onComplete }) => {
-  const [step, setStep] = useState(1);
-  const [tempUser, setTempUser] = useState<Partial<User>>({
-      name: user.name,
-      bio: '',
-      interests: [],
-      avatar: user.avatar
-  });
-  const [isEnhancing, setIsEnhancing] = useState(false);
-
-  const handleNext = () => {
-    if (step < 3) setStep(step + 1);
-    else onComplete(tempUser);
-  };
-
-  const handleEnhanceBio = async () => {
-      if (!tempUser.bio || !tempUser.interests) return;
-      setIsEnhancing(true);
-      const enhanced = await enhanceBio(tempUser.bio, tempUser.interests.map(i => i.name));
-      setTempUser({ ...tempUser, bio: enhanced });
-      setIsEnhancing(false);
-  };
-
+export const AvatarPicker = ({ name, value, onChange }: { name: string; value: string; onChange: (v: string) => void }) => {
+  const input = useRef<HTMLInputElement>(null), { toast } = useApp();
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-4">
-        <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-slate-100 dark:border-slate-800 p-8 md:p-10 animate-in fade-in zoom-in-95 duration-500">
-            {/* Progress Bar */}
-            <div className="flex gap-2 mb-8">
-                {[1, 2, 3].map(s => (
-                    <div key={s} className={`h-2 flex-1 rounded-full transition-colors duration-500 ${s <= step ? 'bg-indigo-600' : 'bg-slate-200 dark:bg-slate-800'}`}></div>
-                ))}
-            </div>
+    <div className="flex items-center gap-4">
+      <Avatar person={{ name: name || '?', avatar: value }} size="xl" />
+      <div className="space-y-2"><input ref={input} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-label="Profile picture" onChange={async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) try { onChange(await shrink(f, 256)); } catch (x) { toast((x as Error).message, 'error'); } }} />
+        <Button size="sm" variant="outline" icon={<Camera size={16} />} onClick={() => input.current!.click()}>{value ? 'Change picture' : 'Add a picture'}</Button>{value && <button type="button" className="link block text-sm" onClick={() => onChange('')}>Remove</button>}</div>
+    </div>
+  );
+};
 
-            {step === 1 && (
-                <div className="text-center space-y-6 animate-in slide-in-from-right fade-in">
-                    <h2 className="text-3xl font-bold text-slate-900 dark:text-white">Let's set up your profile</h2>
-                    <p className="text-slate-500 dark:text-slate-400">Add a photo so others can recognize you.</p>
-                    
-                    <div className="flex justify-center">
-                        <div className="relative group cursor-pointer" onClick={() => setTempUser({...tempUser, avatar: `https://picsum.photos/seed/${Date.now()}/200/200`})}>
-                            <Avatar src={tempUser.avatar} alt={tempUser.name || 'User'} size="2xl" className="w-32 h-32 text-4xl border-4 border-slate-100 dark:border-slate-800" />
-                            <div className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                <span className="text-white text-xs font-bold">Change</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <Input 
-                        label="Display Name" 
-                        value={tempUser.name} 
-                        onChange={(e) => setTempUser({...tempUser, name: e.target.value})}
-                        placeholder="Your Name"
-                    />
-
-                    <Button onClick={handleNext} className="w-full" size="lg" icon={<ArrowRight size={18}/>}>Next: Your Interests</Button>
-                </div>
-            )}
-
-            {step === 2 && (
-                <div className="space-y-6 animate-in slide-in-from-right fade-in">
-                    <div className="text-center">
-                        <h2 className="text-3xl font-bold text-slate-900 dark:text-white">What are you into?</h2>
-                        <p className="text-slate-500 dark:text-slate-400">We'll recommend circles based on these tags.</p>
-                    </div>
-
-                    <TagInput 
-                        interests={tempUser.interests || []} 
-                        onChange={(newInterests) => setTempUser({...tempUser, interests: newInterests})} 
-                        label="Add at least 3 interests"
-                    />
-
-                    <Button 
-                        onClick={handleNext} 
-                        className="w-full" 
-                        size="lg" 
-                        icon={<ArrowRight size={18}/>}
-                        disabled={(tempUser.interests?.length || 0) < 3}
-                    >
-                        Next: Your Bio
-                    </Button>
-                </div>
-            )}
-
-            {step === 3 && (
-                <div className="space-y-6 animate-in slide-in-from-right fade-in">
-                    <div className="text-center">
-                        <h2 className="text-3xl font-bold text-slate-900 dark:text-white">Introduce yourself</h2>
-                        <p className="text-slate-500 dark:text-slate-400">Write a short bio. Or let AI write it for you!</p>
-                    </div>
-
-                    <div className="relative">
-                        <textarea 
-                            className="w-full h-40 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900 outline-none resize-none"
-                            placeholder="I love hiking on weekends and coding at night..."
-                            value={tempUser.bio}
-                            onChange={(e) => setTempUser({...tempUser, bio: e.target.value})}
-                        />
-                        <button 
-                            onClick={handleEnhanceBio}
-                            disabled={!tempUser.bio || isEnhancing}
-                            className="absolute bottom-3 right-3 p-2 bg-indigo-50 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900 transition-colors flex items-center gap-1 text-xs font-bold"
-                        >
-                             <Sparkles size={14} className={isEnhancing ? "animate-spin" : ""} />
-                             AI Magic
-                        </button>
-                    </div>
-
-                    <Button onClick={handleNext} className="w-full" size="lg" icon={<Check size={18}/>}>Finish Setup</Button>
-                </div>
-            )}
-        </div>
+export const Onboarding = ({ onDone, onLogout }: { onDone: () => void; onLogout: () => void }) => {
+  const { me, setMe, pictures } = useApp(), attempt = useTry(), [step, setStep] = useState(1), [busy, setBusy] = useState(false);
+  const [avatar, setAvatar] = useState(''), [location, setLocation] = useState(''), [bio, setBio] = useState(''), [interests, setInterests] = useState<Interest[]>(() => readPicks().map(h => HOBBIES[h]));
+  const hobbies = interests.filter(i => i.hobby !== undefined).length;
+  const finish = async () => { setBusy(true); const m = await attempt(() => api.users.updateProfile({ avatar: avatar || undefined, location, bio, interests })); setBusy(false); if (m) { setMe(m); onDone(); } };
+  return (
+    <div className="flex min-h-dvh items-start justify-center px-4 py-8 sm:items-center">
+      <main className="card w-full max-w-2xl p-6 sm:p-8">
+        <p className="muted mb-1 text-sm" aria-live="polite">Step {step} of 2</p>
+        {step === 1 ? <>
+          <h1 className="mb-2 text-3xl font-extrabold">What are you into, {first(me.name)}?</h1>
+          <p className="mb-5">Pick at least 3. This is what we match you on, and you can change it later.</p>
+          <TagInput interests={interests} onChange={setInterests} />
+          <div className="mt-7 flex items-center justify-between gap-3"><button type="button" className="link text-sm" onClick={onLogout}>Sign out</button><Button disabled={hobbies < 3} onClick={() => { setStep(2); scrollTo(0, 0); }}>{hobbies < 3 ? `Pick ${people(3 - hobbies, 'more', 'more')}` : 'Continue'}</Button></div>
+        </> : <>
+          <h1 className="mb-2 text-3xl font-extrabold">Introduce yourself</h1>
+          <p className="mb-6">All of this is optional.</p>
+          <div className="space-y-5">
+            {pictures && <AvatarPicker name={me.name} value={avatar} onChange={setAvatar} />}
+            <Input label="Where you are" placeholder="Dhulikhel" maxLength={40} value={location} onChange={e => setLocation(e.target.value)} hint="A town is enough. Everybody can see this." />
+            <div><label className="label" htmlFor="bio">About you</label><textarea id="bio" className="field h-28 resize-none" maxLength={300} placeholder="I hike on weekends and code at night." value={bio} onChange={e => setBio(e.target.value)} /></div>
+          </div>
+          <div className="mt-7 flex justify-between"><Button variant="ghost" onClick={() => setStep(1)}>Back</Button><Button onClick={finish} isLoading={busy}>See my matches</Button></div>
+        </>}
+      </main>
     </div>
   );
 };

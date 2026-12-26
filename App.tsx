@@ -1,367 +1,139 @@
-
-import React, { useState, useEffect } from 'react';
-import { ViewState, Theme, User } from './types';
-import { Landing } from './views/Landing';
+import { Plus } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BottomNav } from './components/BottomNav';
+import { Button } from './components/Button';
+import { CoinsModal } from './components/CoinsModal';
+import { Confetti } from './components/Confetti';
+import { EmptyState } from './components/EmptyState';
+import { Logo } from './components/Logo';
+import { MobileHeader } from './components/MobileHeader';
+import { ReportModal } from './components/ReportModal';
+import { ScrollToTop } from './components/ScrollToTop';
+import { SearchPalette } from './components/SearchPalette';
+import { Sidebar } from './components/Sidebar';
+import { Toast, type ToastState, type ToastType } from './components/Toast';
+import { AppContext, go, useLive, useRoute, type AppState, type View } from './lib/app';
+import { setLocale } from './lib/format';
+import { ApiError, setSession, signedIn } from './services/client';
+import { api } from './services/api';
+import type { Me, Theme, User } from './types';
+import { Admin } from './views/Admin';
 import { Auth } from './views/Auth';
+import { CircleHub } from './views/CircleHub';
 import { Dashboard } from './views/Dashboard';
 import { Discover } from './views/Discover';
-import { Messages } from './views/Messages';
 import { Events } from './views/Events';
-import { Profile } from './views/Profile';
-import { Admin } from './views/Admin';
-import { Notifications } from './views/Notifications';
-import { Settings } from './views/Settings';
-import { InfoPage } from './views/InfoPage';
-import { CircleHub } from './views/CircleHub';
-import { Advertise } from './views/Advertise';
 import { HelpCenter } from './views/HelpCenter';
+import { InfoPage } from './views/InfoPage';
+import { Landing } from './views/Landing';
+import { Messages } from './views/Messages';
+import { Notifications } from './views/Notifications';
 import { Onboarding } from './views/Onboarding';
-import { Sidebar } from './components/Sidebar';
-import { BottomNav } from './components/BottomNav';
-import { MobileHeader } from './components/MobileHeader';
-import { Toast, ToastType } from './components/Toast';
-import { SearchPalette } from './components/SearchPalette';
-import { Modal } from './components/Modal';
-import { Button } from './components/Button';
-import { CookieBanner } from './components/CookieBanner';
-import { Confetti } from './components/Confetti';
-import { ErrorBoundary } from './components/ErrorBoundary';
-import { OfflineIndicator } from './components/OfflineIndicator';
-import { PageTransition } from './components/PageTransition';
-import { X, Download, AlertTriangle, Hexagon } from 'lucide-react';
-import { storageService } from './services/storage';
-import { api } from './services/api';
-// Service worker disabled to prevent reload loops in dev environment
-// import * as serviceWorker from './serviceWorker';
+import { Person } from './views/Person';
+import { PostPage } from './views/PostPage';
+import { Profile } from './views/Profile';
+import { Settings } from './views/Settings';
 
-const App: React.FC = () => {
-  const [view, setView] = useState<ViewState>('LANDING');
-  const [selectedCircle, setSelectedCircle] = useState<string>('General');
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [targetMessageUser, setTargetMessageUser] = useState<string | null>(null);
-  const [showConfetti, setShowConfetti] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  
-  // Report Modal State
-  const [reportModalOpen, setReportModalOpen] = useState(false);
-  const [reportTarget, setReportTarget] = useState<string>('');
-  
-  // Load user from persistent storage, but verify with API
-  const [user, setUser] = useState<User>(() => storageService.getUser());
+const PUBLIC: View[] = ['about', 'privacy', 'terms', 'help'];
+const startTheme = (): Theme => (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
 
-  const [theme, setTheme] = useState<Theme>(() => storageService.getTheme());
+export default function App() {
+  const { view, arg } = useRoute();
+  const [me, setMe] = useState<Me | null>(null), [ready, setReady] = useState(!signedIn()), [offline, setOffline] = useState(false);
+  const [theme, setTheme] = useState<Theme>(startTheme), [toastState, setToast] = useState<ToastState | null>(null);
+  const [search, setSearch] = useState(false), [coins, setCoins] = useState(false), [report, setReport] = useState<{ kind: 'post' | 'user'; id: string } | null>(null), [party, setParty] = useState(false);
+  const [friends, setFriends] = useState<User[]>([]), [pictures, setPictures] = useState(false), [counts, setCounts] = useState({ notes: 0, chats: 0, requests: 0 });
+  const level = useRef<{ id: string; level: number } | null>(null);
 
-  const [showInstallBanner, setShowInstallBanner] = useState(true);
+  const toast = useCallback((message: string, type: ToastType = 'info') => setToast({ message, type, id: Date.now() + Math.random() }), []);
+  const hideToast = useCallback(() => setToast(null), []), endParty = useCallback(() => setParty(false), []);
+  const update = useCallback((m: Me) => {
+    if (level.current?.id === m.id && m.level > level.current.level) { setParty(true); toast(`You reached level ${m.level}.`, 'success'); }
+    level.current = { id: m.id, level: m.level };
+    setLocale(m.language); setMe(m);
+  }, [toast]);
+  const leave = useCallback((message?: string) => { setMe(null); level.current = null; setFriends([]); setCounts({ notes: 0, chats: 0, requests: 0 }); go(''); if (message) toast(message); }, [toast]);
 
-  // Global Toast State
-  const [toast, setToast] = useState<{ message: string; type: ToastType; isVisible: boolean }>({
-    message: '',
-    type: 'info',
-    isVisible: false
+  const refreshMe = useCallback(async () => {
+    if (!signedIn()) return;
+    try { update(await api.auth.me()); setOffline(false); }
+    catch (e) { if (e instanceof ApiError && (e.status === 401 || e.status === 403)) { setSession(null); leave(e.status === 403 ? e.message : 'You have been signed out.'); } else setOffline(true); }
+  }, [update, leave]);
+  const refreshCounts = useCallback(async () => {
+    if (!signedIn()) return;
+    try {
+      const [notes, chats, requests, all] = await Promise.all([api.notifications.getAll(), api.messages.getChats(), api.users.getRequests(), api.users.getFriends()]);
+      setCounts({ notes: notes.filter(n => !n.read).length, chats: chats.reduce((s, c) => s + c.unread, 0), requests: requests.length }); setFriends(all);
+    } catch { /* the page itself says when something is wrong */ }
+  }, []);
+
+  useEffect(() => { if (signedIn()) void refreshMe().finally(() => setReady(true)); }, [refreshMe]);
+  useEffect(() => { void api.admin.status().then(s => setPictures(s.settings.pictures), () => {}); }, [me?.id]);
+  const id = me?.id;
+  useEffect(() => { if (id) void refreshCounts(); }, [id, refreshCounts]);
+  const wait = useRef(0);
+  useLive(e => {
+    if (!me) return;
+    if (e.type === 'signed-out') { setTimeout(() => void refreshMe(), 1500); return; } // another device changed the password; ours may have a new session by then
+    if (e.type === 'here') { setFriends(l => l.map(f => (f.id === e.id ? { ...f, isOnline: e.here } : f))); return; }
+    if (e.type === 'changed' && e.what === 'me') void refreshMe();
+    if (e.type === 'note' || e.type === 'message' || (e.type === 'changed' && e.what !== 'feed' && e.what !== 'events')) { clearTimeout(wait.current); wait.current = window.setTimeout(() => void refreshCounts(), 200); }
   });
-
-  const showToast = (message: string, type: ToastType = 'info') => {
-    setToast({ message, type, isVisible: true });
-  };
-
-  const hideToast = () => {
-    setToast(prev => ({ ...prev, isVisible: false }));
-  };
-
-  // Session Validation
+  useEffect(() => { document.documentElement.classList.toggle('dark', theme === 'dark'); try { localStorage.setItem('yic.theme', theme); } catch { /* not kept */ } }, [theme]);
   useEffect(() => {
-    const initSession = async () => {
-      try {
-        // Backend Handshake: Verify if the stored token/session is still valid
-        const validUser = await api.auth.me();
-        setUser(validUser);
-        storageService.saveUser(validUser); // Sync latest data
-        
-        // If we are on landing but authenticated, go to dashboard
-        if (view === 'LANDING') {
-            setView('DASHBOARD');
-        }
-      } catch (e) {
-        console.warn("Session invalid or expired");
-        api.auth.logout();
-        // Don't clear user here immediately to avoid UI flash, let the view routing handle it
-      } finally {
-        setIsLoading(false);
-      }
-    };
+    if (!me) return;
+    const f = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearch(s => !s); } };
+    addEventListener('keydown', f); return () => removeEventListener('keydown', f);
+  }, [!me]);
+  useEffect(() => { const n = counts.chats + counts.notes; document.title = `${n ? `(${n}) ` : ''}YourInternetCompanion`; }, [counts]);
 
-    initSession();
-  }, []);
+  const toggleTheme = useCallback(() => setTheme(t => (t === 'light' ? 'dark' : 'light')), []);
+  const state = useMemo<AppState | null>(() => me && { me, pictures, friends, setMe: update, refreshMe, refreshCounts, toast, report: (kind, target) => setReport({ kind, id: target }), openCoins: () => setCoins(true) }, [me, pictures, friends, update, refreshMe, refreshCounts, toast]);
+  const logout = async () => { await api.auth.logout(); leave(); };
+  const shell = (page: React.ReactNode) => <>{page}<Toast toast={toastState} onClose={hideToast} />{party && <Confetti onComplete={endParty} />}</>;
 
-  const handleUpdateUser = async (updates: Partial<User>) => {
-      try {
-          const updatedUser = await api.users.updateProfile(user.id, updates);
-          setUser(updatedUser);
-      } catch (e) {
-          showToast("Failed to update profile", "error");
-      }
-  };
-
-  const handleToggleBookmark = async (postId: string) => {
-    const currentSaved = user.savedPostIds || [];
-    const isSaved = currentSaved.includes(postId);
-    const newSaved = isSaved 
-        ? currentSaved.filter(id => id !== postId)
-        : [...currentSaved, postId];
-    
-    await handleUpdateUser({ savedPostIds: newSaved });
-    showToast(isSaved ? "Post removed from bookmarks" : "Post saved to bookmarks", "success");
-  };
-
-  // Gamification: Add XP
-  const awardXP = (amount: number, reason: string) => {
-    const newPoints = user.points + amount;
-    handleUpdateUser({ points: newPoints });
-    showToast(`+${amount} XP: ${reason}`, 'success');
-    
-    // Check for level up simulation
-    if (Math.floor(newPoints / 1000) > Math.floor(user.points / 1000)) {
-        setShowConfetti(true);
-        setTimeout(() => showToast("🎉 Level Up! You reached a new tier!", "success"), 500);
-    }
-  };
-
-  const handleNavigateToCircle = (circleName: string) => {
-      setSelectedCircle(circleName);
-      setView('CIRCLE');
-  };
-
-  const handleMessageUser = (userId: string) => {
-    setTargetMessageUser(userId);
-    setView('MESSAGES');
-  };
-
-  const handleReport = (targetId: string) => {
-    setReportTarget(targetId);
-    setReportModalOpen(true);
-  };
-
-  const submitReport = () => {
-    setReportModalOpen(false);
-    showToast("Report submitted. Our team will review it shortly.", "success");
-  };
-
-  const handleSearchNavigate = (type: 'USER' | 'CIRCLE' | 'EVENT', id: string) => {
-    if (type === 'USER') {
-      handleMessageUser(id);
-    } else if (type === 'CIRCLE') {
-      handleNavigateToCircle(id);
-    } else if (type === 'EVENT') {
-      setView('EVENTS');
-    }
-  };
-
-  useEffect(() => {
-    if (theme === 'dark') {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-    storageService.saveTheme(theme);
-  }, [theme]);
-
-  // Keyboard shortcut for search
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-        e.preventDefault();
-        setSearchOpen(prev => !prev);
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, []);
-
-  // Removed serviceWorker.register() to prevent reload loops in dev environments
-  // useEffect(() => {
-  //   serviceWorker.register();
-  // }, []);
-
-  const toggleTheme = () => {
-    setTheme(prev => prev === 'light' ? 'dark' : 'light');
-  };
-
-  const handleAuthenticated = (isNewUser?: boolean) => {
-    setIsLoading(true);
-    setTimeout(() => {
-        setIsLoading(false);
-        setUser(storageService.getUser()); // Reload fresh user from storage
-        setView(isNewUser ? 'ONBOARDING' : 'DASHBOARD');
-    }, 500);
-  };
-
-  const handleLogout = () => {
-    setView('LANDING');
-    api.auth.logout();
-    // Re-initialize with defaults
-    setUser(storageService.getUser());
-  };
-
-  const handleOnboardingComplete = (updatedUser: Partial<User>) => {
-      handleUpdateUser(updatedUser);
-      setView('DASHBOARD');
-      showToast("Profile setup complete! Welcome!", "success");
-      setShowConfetti(true);
-  };
-
-  if (isLoading) {
-      return (
-          <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-950 text-indigo-600 transition-colors duration-300">
-              <div className="w-16 h-16 bg-indigo-600 rounded-2xl flex items-center justify-center text-white mb-4 animate-bounce shadow-xl">
-                  <Hexagon fill="currentColor" size={32} />
-              </div>
-              <h1 className="text-xl font-bold text-slate-900 dark:text-white animate-pulse">YourInternetCompanion</h1>
-              <p className="text-sm text-slate-500 mt-2">Connecting to server...</p>
-          </div>
-      );
+  if (!ready) return <div className="flex min-h-dvh items-center justify-center" role="status" aria-label="Loading"><div className="animate-pulse"><Logo size={72} /></div></div>;
+  if (offline && !me) return shell(<div className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center"><Logo size={64} /><h1 className="text-xl font-bold">The server cannot be reached</h1><Button onClick={() => void refreshMe()}>Try again</Button></div>);
+  if (!me || !state) {
+    if (PUBLIC.includes(view)) return shell(view === 'help' ? <HelpCenter /> : <InfoPage type={view as 'about' | 'privacy' | 'terms'} />);
+    if (view === '') return shell(<Landing />);
+    return shell(<Auth key={view} start={view === 'join' ? 'join' : 'login'} onDone={m => { update(m); if (view === 'join' || view === 'login') go('home'); }} />);
   }
+  if (me.isNew) return shell(<AppContext value={state}><Onboarding onDone={() => { setParty(true); go('home'); }} onLogout={logout} /></AppContext>);
 
-  return (
-    <ErrorBoundary>
-      <div className="min-h-[100dvh] bg-slate-50 dark:bg-slate-950 flex transition-colors duration-300 overflow-x-hidden">
-        {/* Global Utilities */}
-        <Toast 
-          message={toast.message} 
-          type={toast.type} 
-          isVisible={toast.isVisible} 
-          onClose={hideToast} 
-        />
-        <OfflineIndicator />
-        <CookieBanner />
-        <Confetti isActive={showConfetti} onComplete={() => setShowConfetti(false)} />
-
-        <SearchPalette 
-          isOpen={searchOpen} 
-          onClose={() => setSearchOpen(false)} 
-          onNavigate={handleSearchNavigate}
-        />
-
-        <Modal isOpen={reportModalOpen} onClose={() => setReportModalOpen(false)} title="Report Content">
-          <div className="space-y-4">
-            <div className="bg-amber-50 dark:bg-amber-900/20 p-4 rounded-xl flex items-start gap-3 text-amber-700 dark:text-amber-400">
-              <AlertTriangle className="shrink-0 mt-0.5" size={18} />
-              <p className="text-sm">Reports are anonymous and handled by our moderation team. False reporting may lead to account restrictions.</p>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Reason</label>
-              <select className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 py-2.5 px-4 outline-none">
-                <option>Spam or misleading</option>
-                <option>Harassment or bullying</option>
-                <option>Hate speech</option>
-                <option>Inappropriate content</option>
-                <option>Other</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Details (Optional)</label>
-              <textarea className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-4 outline-none h-24 resize-none" placeholder="Provide more context..." />
-            </div>
-            <div className="flex justify-end gap-3 pt-2">
-              <Button variant="ghost" onClick={() => setReportModalOpen(false)}>Cancel</Button>
-              <Button variant="danger" onClick={submitReport}>Submit Report</Button>
-            </div>
-          </div>
-        </Modal>
-
-        {view === 'LANDING' ? (
-           <PageTransition><Landing onGetStarted={() => setView('AUTH')} onLogin={() => setView('AUTH')} onNavigate={setView} /></PageTransition>
-        ) : view === 'AUTH' ? (
-           <PageTransition><Auth onAuthenticated={handleAuthenticated} /></PageTransition>
-        ) : view === 'ONBOARDING' ? (
-           <PageTransition><Onboarding user={user} onComplete={handleOnboardingComplete} /></PageTransition>
-        ) : (view === 'ABOUT' || view === 'CAREERS' || view === 'PRIVACY' || view === 'TERMS' || view === 'COOKIE_POLICY') ? (
-            <PageTransition><InfoPage type={view} onBack={() => setView(user.id !== 'me' ? 'DASHBOARD' : 'LANDING')} /></PageTransition>
-        ) : view === 'ADVERTISE' ? (
-            <PageTransition><Advertise onBack={() => setView('LANDING')} /></PageTransition>
-        ) : view === 'HELP' ? (
-            <PageTransition><HelpCenter onBack={() => setView(user.id !== 'me' ? 'DASHBOARD' : 'LANDING')} /></PageTransition>
-        ) : (
-          <>
-            {showInstallBanner && (
-              <div className="lg:hidden fixed top-0 left-0 right-0 bg-indigo-600 text-white z-50 px-4 py-2 flex justify-between items-center text-sm font-medium shadow-md animate-in slide-in-from-top">
-                  <div className="flex items-center gap-2">
-                      <Download size={16} />
-                      <span>App Coming Soon!</span>
-                  </div>
-                  <button onClick={() => setShowInstallBanner(false)} className="p-1 hover:bg-indigo-700 rounded">
-                      <X size={16} />
-                  </button>
-              </div>
-            )}
-
-            <Sidebar 
-              currentView={view} 
-              setView={setView} 
-              user={user} 
-              onLogout={handleLogout}
-              theme={theme}
-              toggleTheme={toggleTheme}
-              onSearch={() => setSearchOpen(true)}
-            />
-            
-            <div className={`flex-1 flex flex-col min-h-[100dvh] w-full lg:ml-20 xl:ml-72 relative transition-all duration-300 ease-in-out ${showInstallBanner ? 'mt-10 lg:mt-0' : ''}`}>
-              
-              <MobileHeader 
-                  theme={theme} 
-                  toggleTheme={toggleTheme} 
-                  setView={setView} 
-                  isAdmin={user.isAdmin} 
-                  onSearch={() => setSearchOpen(true)}
-              />
-
-              <main className="flex-1 pb-24 lg:pb-0 relative w-full max-w-[100vw]">
-                <PageTransition>
-                    {view === 'DASHBOARD' && (
-                    <Dashboard 
-                        user={user} 
-                        onShowToast={showToast} 
-                        onUpdateUser={handleUpdateUser} 
-                        onNavigateToCircle={handleNavigateToCircle} 
-                        onAwardXP={awardXP}
-                        onReport={handleReport}
-                        onMessageUser={handleMessageUser}
-                        onToggleBookmark={handleToggleBookmark}
-                    />
-                    )}
-                    {view === 'DISCOVER' && <Discover />}
-                    {view === 'MESSAGES' && <Messages initialUserId={targetMessageUser} />}
-                    {view === 'EVENTS' && <Events />}
-                    {view === 'PROFILE' && (
-                    <Profile 
-                        user={user} 
-                        toggleTheme={toggleTheme} 
-                        theme={theme} 
-                        setView={setView} 
-                        onShowToast={showToast} 
-                        onUpdateUser={handleUpdateUser} 
-                    />
-                    )}
-                    {view === 'ADMIN' && <Admin onShowToast={showToast} />}
-                    {view === 'NOTIFICATIONS' && <Notifications />}
-                    {view === 'SETTINGS' && <Settings user={user} onUpdateUser={handleUpdateUser} />}
-                    {view === 'CIRCLE' && (
-                    <CircleHub 
-                        circleName={selectedCircle} 
-                        onBack={() => setView('DASHBOARD')} 
-                        currentUser={user} 
-                        onShowToast={showToast}
-                    />
-                    )}
-                </PageTransition>
-              </main>
-            </div>
-
-            <BottomNav currentView={view} setView={setView} isAdmin={user.isAdmin} />
-          </>
-        )}
+  const page = () => {
+    switch (view) {
+      case '': case 'home': case 'join': case 'login': return <Dashboard />;
+      case 'discover': return <Discover />;
+      case 'messages': return <Messages with={arg} />;
+      case 'events': return <Events open={arg} />;
+      case 'notifications': return <Notifications />;
+      case 'profile': return <Profile theme={theme} toggleTheme={toggleTheme} />;
+      case 'settings': return <Settings theme={theme} toggleTheme={toggleTheme} onLogout={logout} onLeft={() => leave('Your account has been deleted.')} />;
+      case 'circle': return <CircleHub key={arg} name={arg || 'General'} />;
+      case 'user': return arg === me.id ? <Profile theme={theme} toggleTheme={toggleTheme} /> : <Person key={arg} id={arg} />;
+      case 'post': return <PostPage key={arg} id={arg} />;
+      case 'admin': if (me.isAdmin) return <Admin />; break;
+      case 'help': return <HelpCenter />;
+      case 'about': case 'privacy': case 'terms': return <InfoPage type={view} />;
+    }
+    return <EmptyState icon={<Plus size={28} className="rotate-45" />} title="This page does not exist" description="The link may be old or mistyped." action={<Button onClick={() => go('home')}>Go home</Button>} />;
+  };
+  const at = (['', 'join', 'login'] as View[]).includes(view) ? 'home' : view;
+  return shell(
+    <AppContext value={state}>
+      <div className="flex min-h-dvh">
+        <Sidebar view={at} me={me} friends={friends} counts={counts} theme={theme} toggleTheme={toggleTheme} onSearch={() => setSearch(true)} onLogout={logout} />
+        <div className="min-w-0 flex-1">
+          <MobileHeader me={me} counts={counts} onSearch={() => setSearch(true)} />
+          <main className={at === 'messages' ? '' : 'pb-24 lg:pb-8'}>{page()}</main>
+        </div>
+        <BottomNav view={at} counts={counts} />
       </div>
-    </ErrorBoundary>
+      {at !== 'messages' && <ScrollToTop />}
+      {search && <SearchPalette onClose={() => setSearch(false)} />}
+      {coins && <CoinsModal onClose={() => setCoins(false)} />}
+      {report && <ReportModal kind={report.kind} id={report.id} onClose={() => setReport(null)} />}
+    </AppContext>,
   );
-};
-
-export default App;
+}

@@ -14,6 +14,8 @@ const listeners = new Set<(e: Live) => void>();
 export const live = { on: (fn: (e: Live) => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; } };
 const tell = (e: Live) => { for (const fn of listeners) fn(e); };
 
+/** A tab opened to try the site as a second person. It does not touch the session the browser remembers. */
+const guest = location.search === '?guest';
 /** True when everything stays in this browser. */
 export const isLocal = () => !!local;
 
@@ -21,7 +23,7 @@ export async function connect() {
   const file = await fetch('server.json').then(r => r.json() as Promise<{ url: string | null }>).catch(() => ({ url: null }));
   server = file.url?.replace(/\/$/, '') ?? null;
   if (server === null) local = new (await import('./local')).LocalServer(tell);
-  try { token = sessionStorage.getItem(SESSION) ?? localStorage.getItem(SESSION); if (token) sessionStorage.setItem(SESSION, token); } catch { /* storage is off */ }
+  try { token = sessionStorage.getItem(SESSION) ?? (guest ? null : localStorage.getItem(SESSION)); if (token) sessionStorage.setItem(SESSION, token); } catch { /* storage is off */ }
   listen();
 }
 
@@ -33,7 +35,7 @@ export function setSession(t: string | null, remember?: boolean) {
   try {
     const keep = remember ?? !!localStorage.getItem(SESSION);
     if (t) sessionStorage.setItem(SESSION, t); else sessionStorage.removeItem(SESSION);
-    if (t && keep) localStorage.setItem(SESSION, t); else localStorage.removeItem(SESSION);
+    if (!guest) { if (t && keep) localStorage.setItem(SESSION, t); else localStorage.removeItem(SESSION); }
   } catch { /* storage is off, so the session ends with the page */ }
   token = t;
   listen();

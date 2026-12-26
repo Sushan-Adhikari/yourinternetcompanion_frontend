@@ -6,17 +6,17 @@ import type { Link, User } from '../types';
 import { Button } from './Button';
 
 /** The connect button in all its states, used wherever a person is shown. */
-export const ConnectButton = ({ user, onChange, size = 'sm', className = '' }: { user: User; onChange?: (link: Link) => void; size?: 'sm' | 'md'; className?: string }) => {
+export const ConnectButton = ({ user, onChange, size = 'sm', className = '', small }: { user: User; onChange?: (link: Link) => void; size?: 'sm' | 'md'; className?: string; small?: boolean }) => {
   const attempt = useTry(), { refreshMe } = useApp(), [link, setLink] = useState(user.link), [busy, setBusy] = useState(false), [seen, setSeen] = useState(user.link);
   if (seen !== user.link) { setSeen(user.link); setLink(user.link); }
-  if (link === 'friends') return <Button size={size} variant="outline" className={className} disabled icon={<Check size={16} />}>Connected</Button>;
-  if (link === 'asked') return <Button size={size} variant="outline" className={className} disabled>Request sent</Button>;
-  return <Button size={size} className={className} isLoading={busy} icon={<UserPlus size={16} />} onClick={async () => {
+  if (link === 'friends') return <Button size={size} variant="outline" className={className} disabled icon={<Check size={16} />}>{!small && 'Connected'}</Button>;
+  if (link === 'asked') return <Button size={size} variant="outline" className={className} disabled>{small ? 'Sent' : 'Request sent'}</Button>;
+  return <Button size={size} className={className} isLoading={busy} aria-label={small ? `Connect with ${user.name}` : undefined} title={small ? 'Connect' : undefined} icon={<UserPlus size={small ? 18 : 16} />} onClick={async () => {
     setBusy(true);
     const l = await attempt(() => api.users.connect(user.id));
     setBusy(false);
     if (l) { setLink(l); onChange?.(l); void refreshMe(); }
-  }}>{link === 'asks' ? 'Accept' : 'Connect'}</Button>;
+  }}>{small ? '' : link === 'asks' ? 'Accept' : 'Connect'}</Button>;
 };
 export const MessageButton = ({ id, size = 'sm', className = '', onClick }: { id: string; size?: 'sm' | 'md'; className?: string; onClick?: () => void }) => <Button size={size} variant="outline" className={className} icon={<MessageCircle size={16} />} onClick={() => { onClick?.(); go('messages', id); }}>Message</Button>;
 

@@ -1,130 +1,27 @@
+import { Search } from 'lucide-react';
+import { useState } from 'react';
+import { Plain } from '../components/Plain';
+import { isLocal } from '../services/client';
 
-import React, { useState } from 'react';
-import { Search, ChevronDown, ChevronUp, MessageCircle, Mail, FileQuestion, ArrowLeft } from 'lucide-react';
-import { Button } from '../components/Button';
-import { Input } from '../components/Input';
-
-interface HelpCenterProps {
-  onBack: () => void;
-}
-
-export const HelpCenter: React.FC<HelpCenterProps> = ({ onBack }) => {
-  const [searchQuery, setSearchQuery] = useState('');
-  const [expandedFaq, setExpandedFaq] = useState<string | null>(null);
-
-  const faqs = [
-    {
-      id: '1',
-      question: "How does the matching algorithm work?",
-      answer: "Our AI analyzes your selected interests, bio, and activity patterns to suggest users with high compatibility scores. The more you use the app, the better your matches become."
-    },
-    {
-      id: '2',
-      question: "How do I verify my account?",
-      answer: "Go to Settings > Security & Verification. You'll need to upload a government-issued ID. Our team typically reviews requests within 24-48 hours."
-    },
-    {
-      id: '3',
-      question: "Can I create my own Circle?",
-      answer: "Currently, Circles are managed by the platform to ensure quality. However, you can request a new Circle via the 'Contact Us' form or by reaching out to an admin."
-    },
-    {
-      id: '4',
-      question: "What are Coins used for?",
-      answer: "Coins are a virtual currency used to boost your posts to the top of the feed or send gifts to other users to show appreciation."
-    },
-    {
-      id: '5',
-      question: "How do I delete my account?",
-      answer: "You can permanently delete your account in Settings > Privacy > Danger Zone. Please note this action is irreversible."
-    }
-  ];
-
-  const filteredFaqs = faqs.filter(faq => 
-    faq.question.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    faq.answer.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
+const ANSWERS: [string, string][] = [
+  ['How does the matching work?', 'It compares the hobbies you picked with those of everybody else. How much two hobbies have in common was learned from a survey in which 1,010 young people rated 32 hobbies. So two people can match well without picking the same things. An 80% match means you two are more alike than 80 of 100 random pairs from that survey. Your messages, posts and pictures are never used.'],
+  ['Who are the sample people?', 'Invented profiles, marked with the word Sample, so the site is not empty when you try it. They accept every request, and a program writes their replies.'],
+  ['How do I talk to a real person here?', 'This copy of the site keeps everything in your browser, so friends on other devices cannot see you. You can still try it with two people: open Messages, follow the link to a second tab, and make another account there.'],
+  ['What are coins for?', 'You can give them to somebody whose post you liked, or spend 50 to keep your own post at the top for a day. You start with 50 and can collect 20 every day. They cannot be bought or sold.'],
+  ['How do I get the verified badge?', 'Open Settings and send a short note. The people who run the site decide. No documents are needed.'],
+  ['Can I make my own circle?', 'Not yet. There are ten circles, and you can use #tags inside them for smaller topics.'],
+  ['I forgot my password.', 'Use the recovery code you were given when you signed up. Choose “I forgot my password” on the sign-in page.'],
+  ['How do I delete my account?', 'Open Settings, then Delete account. Everything you wrote is removed at once.'],
+];
+export const HelpCenter = () => {
+  const [q, setQ] = useState(''), words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const all: [string, string][] = isLocal() ? ANSWERS : ANSWERS.map(([a, b]) => (a.startsWith('How do I talk') ? [a, 'Ask a friend to sign up, then find them with Search and connect. To try it alone, open a private window and make a second account.'] : [a, b]));
+  const shown = all.filter(([a, b]) => words.every(w => `${a} ${b}`.toLowerCase().includes(w)));
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 transition-colors duration-300">
-      <div className="bg-indigo-600 pb-24 pt-8 px-4 md:px-8 relative overflow-hidden">
-        <div className="absolute top-0 left-0 w-full h-full bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10"></div>
-        <div className="max-w-4xl mx-auto relative z-10">
-            <button onClick={onBack} className="flex items-center gap-2 text-indigo-100 hover:text-white mb-8 transition-colors">
-                <ArrowLeft size={20} /> Back
-            </button>
-            <h1 className="text-3xl md:text-4xl font-bold text-white mb-4 text-center">How can we help you?</h1>
-            <div className="max-w-lg mx-auto relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                    <Search size={20} />
-                </div>
-                <input 
-                    type="text"
-                    placeholder="Search for answers..."
-                    className="w-full pl-10 pr-4 py-3 rounded-2xl border-none outline-none focus:ring-4 focus:ring-indigo-400/50 shadow-lg text-slate-900"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                />
-            </div>
-        </div>
-      </div>
-
-      <div className="max-w-4xl mx-auto px-4 md:px-8 -mt-12 pb-20 relative z-20">
-          <div className="grid md:grid-cols-3 gap-4 mb-12">
-              <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-lg border border-slate-100 dark:border-slate-800 text-center hover:-translate-y-1 transition-transform cursor-pointer">
-                  <div className="w-12 h-12 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-full flex items-center justify-center mx-auto mb-4">
-                      <FileQuestion size={24} />
-                  </div>
-                  <h3 className="font-bold text-slate-900 dark:text-white mb-1">Guides</h3>
-                  <p className="text-sm text-slate-500">Learn how to use features</p>
-              </div>
-              <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-lg border border-slate-100 dark:border-slate-800 text-center hover:-translate-y-1 transition-transform cursor-pointer">
-                  <div className="w-12 h-12 bg-pink-100 dark:bg-pink-900/30 text-pink-600 dark:text-pink-400 rounded-full flex items-center justify-center mx-auto mb-4">
-                      <MessageCircle size={24} />
-                  </div>
-                  <h3 className="font-bold text-slate-900 dark:text-white mb-1">Community</h3>
-                  <p className="text-sm text-slate-500">Ask the community</p>
-              </div>
-              <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-lg border border-slate-100 dark:border-slate-800 text-center hover:-translate-y-1 transition-transform cursor-pointer">
-                  <div className="w-12 h-12 bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 rounded-full flex items-center justify-center mx-auto mb-4">
-                      <Mail size={24} />
-                  </div>
-                  <h3 className="font-bold text-slate-900 dark:text-white mb-1">Contact Support</h3>
-                  <p className="text-sm text-slate-500">Get direct help</p>
-              </div>
-          </div>
-
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-6">Frequently Asked Questions</h2>
-          <div className="space-y-4">
-              {filteredFaqs.map(faq => (
-                  <div key={faq.id} className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 overflow-hidden">
-                      <button 
-                        onClick={() => setExpandedFaq(expandedFaq === faq.id ? null : faq.id)}
-                        className="w-full flex items-center justify-between p-5 text-left font-medium text-slate-900 dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
-                      >
-                          {faq.question}
-                          {expandedFaq === faq.id ? <ChevronUp size={20} className="text-indigo-600" /> : <ChevronDown size={20} className="text-slate-400" />}
-                      </button>
-                      {expandedFaq === faq.id && (
-                          <div className="px-5 pb-5 text-slate-600 dark:text-slate-400 text-sm leading-relaxed animate-in slide-in-from-top-2">
-                              {faq.answer}
-                          </div>
-                      )}
-                  </div>
-              ))}
-              {filteredFaqs.length === 0 && (
-                  <div className="text-center py-12 text-slate-500">
-                      No results found for "{searchQuery}"
-                  </div>
-              )}
-          </div>
-
-          <div className="mt-12 bg-slate-100 dark:bg-slate-800 rounded-3xl p-8 text-center">
-              <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">Still need help?</h3>
-              <p className="text-slate-500 dark:text-slate-400 mb-6">Our team is available 24/7 to assist you.</p>
-              <Button onClick={() => window.location.href = 'mailto:support@yic.app'}>Contact Us</Button>
-          </div>
-      </div>
-    </div>
+    <Plain><h1 className="mb-5 text-4xl font-extrabold tracking-tight">Help</h1>
+      <div className="relative mb-8"><Search size={20} className="absolute left-3.5 top-3 text-slate-400" /><input aria-label="Search for answers" placeholder="Search for answers" className="field pl-11" value={q} onChange={e => setQ(e.target.value)} /></div>
+      {shown.map(([a, b]) => <details key={a} open={!!q || undefined} className="border-t border-slate-200 py-4 dark:border-slate-800"><summary className="cursor-pointer text-lg font-bold text-slate-900 dark:text-white">{a}</summary><p className="mt-3 leading-relaxed">{b}</p></details>)}
+      {!shown.length && <p>No answer has those words in it.</p>}
+      <p className="mt-10">Something wrong or missing? <a className="link" href="https://github.com/Sushan-Adhikari/yourinternetcompanion_frontend/issues">Open an issue on GitHub</a>.</p></Plain>
   );
 };

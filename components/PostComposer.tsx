@@ -7,8 +7,8 @@ import { Button } from './Button';
 import { FileUploader } from './FileUploader';
 import { Modal } from './Modal';
 
-export const PostComposer = ({ circle = 'General', placeholder, pictures, onClose, onPosted }: { circle?: string; placeholder: string; pictures: boolean; onClose: () => void; onPosted: (p: Post) => void }) => {
-  const { refreshMe } = useApp(), attempt = useTry();
+export const PostComposer = ({ circle = 'General', placeholder, onClose, onPosted }: { circle?: string; placeholder: string; onClose: () => void; onPosted: (p: Post) => void }) => {
+  const { pictures, refreshMe } = useApp(), attempt = useTry();
   const [text, setText] = useState(''), [where, setWhere] = useState(circle), [image, setImage] = useState(''), [poll, setPoll] = useState<{ question: string; options: string[] } | null>(null), [busy, setBusy] = useState(false);
   const ready = poll ? poll.question.trim() && poll.options.filter(o => o.trim()).length > 1 : text.trim() || image;
   const send = async () => {

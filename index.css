@@ -14,7 +14,7 @@
 @layer components {
   /* a hexagon with soft corners, from the logo: people, circles and hobbies all use it */
   .hex {
-    --hex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M50 7 88 28.500v43L50 93 12 71.500v-43z' stroke='%23000' stroke-width='14' stroke-linejoin='round'/%3E%3C/svg%3E");
+    --hex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='5 0 90 100' preserveAspectRatio='none'%3E%3Cpath d='M50 7 88 28.500v43L50 93 12 71.500v-43z' stroke='%23000' stroke-width='14' stroke-linejoin='round'/%3E%3C/svg%3E");
     -webkit-mask: var(--hex) center / 100% 100% no-repeat; mask: var(--hex) center / 100% 100% no-repeat;
   }
   .card { @apply rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900; }

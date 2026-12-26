@@ -112,9 +112,9 @@ export const PostCard = memo(({ post, onChange, onGone, open = false }: PostCard
 });
 
 /** A list of posts that keeps itself up to date after likes, comments and deletions. */
-export const PostList = ({ posts, onChange }: { posts: Post[]; onChange: (posts: Post[]) => void }) => {
+export const PostList = ({ posts, onChange, open }: { posts: Post[]; onChange: (posts: Post[]) => void; open?: boolean }) => {
   const latest = useRef(posts); latest.current = posts;
   const [handlers] = useState(() => ({ fn: onChange, change: (p: Post) => handlers.fn(latest.current.map(x => (x.id === p.id ? p : x))), gone: (id: string) => handlers.fn(latest.current.filter(x => x.id !== id)) }));
   handlers.fn = onChange;
-  return <div className="space-y-5">{posts.map(p => <PostCard key={p.id} post={p} onChange={handlers.change} onGone={handlers.gone} />)}</div>;
+  return <div className="space-y-5">{posts.map(p => <PostCard key={p.id} post={p} open={open} onChange={handlers.change} onGone={handlers.gone} />)}</div>;
 };

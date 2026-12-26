@@ -18,7 +18,7 @@
     "lucide-react": "1.96.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "yourinternetcompanion-backend": "file:../yourinternetcompanion_backend"
+    "yourinternetcompanion-backend": "https://codeload.github.com/Sushan-Adhikari/yourinternetcompanion_backend/tar.gz/d64574d8e4b2ba51a1e038fd7ddce63eaa27e451"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

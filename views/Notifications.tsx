@@ -1,92 +1,27 @@
-
-import React, { useState, useEffect } from 'react';
-import { Bell, Heart, MessageCircle, Calendar, Zap } from 'lucide-react';
-import { Button } from '../components/Button';
+import { Bell, CalendarDays, Coins, Heart, MessageSquare, UserPlus } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { Avatar } from '../components/Avatar';
+import { EmptyState } from '../components/EmptyState';
+import { Loading } from '../components/Skeleton';
+import { goTo, useApp, useData, useLive } from '../lib/app';
+import { ago } from '../lib/format';
 import { api } from '../services/api';
-import { Notification } from '../types';
-import { Skeleton } from '../components/Skeleton';
 
-export const Notifications: React.FC = () => {
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-      const loadNotifications = async () => {
-          try {
-              const data = await api.notifications.getAll();
-              setNotifications(data);
-          } catch (e) {
-              console.error(e);
-          } finally {
-              setLoading(false);
-          }
-      };
-      loadNotifications();
-  }, []);
-
-  const handleMarkAllRead = async () => {
-      setNotifications(notifications.map(n => ({ ...n, read: true })));
-      await api.notifications.markAllRead();
-  };
-
-  if (loading) {
-      return (
-          <div className="p-4 md:p-8 space-y-4 max-w-4xl mx-auto w-full">
-              <Skeleton width={200} height={32} className="mb-4" />
-              {[1, 2, 3, 4].map(i => (
-                  <Skeleton key={i} width="100%" height={80} variant="rectangular" />
-              ))}
-          </div>
-      );
-  }
-
+const ICONS = { like: Heart, comment: MessageSquare, connect: UserPlus, gift: Coins, event: CalendarDays, system: Bell };
+export const Notifications = () => {
+  const { data, error, reload } = useData(() => api.notifications.getAll()), { refreshCounts } = useApp(), seen = useRef(new Set<string>());
+  useLive(e => { if (e.type === 'note') void reload(); });
+  useEffect(() => { // opening this page is reading them; what was new stays marked until the page is left
+    const fresh = data?.filter(n => !n.read) ?? [];
+    if (!fresh.length) return;
+    for (const n of fresh) seen.current.add(n.id);
+    void api.notifications.markAllRead().then(refreshCounts, () => {});
+  }, [data, refreshCounts]);
   return (
-    <div className="p-4 md:p-8 xl:p-10 space-y-6 max-w-4xl mx-auto w-full">
-      <div className="flex justify-between items-center">
-        <div>
-           <h1 className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-white">Notifications</h1>
-           <p className="text-slate-500 dark:text-slate-400 mt-1">Stay updated with your circles.</p>
-        </div>
-        <Button variant="ghost" size="sm" onClick={handleMarkAllRead} className="text-indigo-600 dark:text-indigo-400">Mark all as read</Button>
-      </div>
-
-      <div className="space-y-3">
-        {notifications.map(notif => (
-          <div key={notif.id} className={`flex gap-4 p-4 rounded-2xl border transition-all ${notif.read ? 'bg-white dark:bg-slate-900 border-slate-100 dark:border-slate-800' : 'bg-indigo-50/50 dark:bg-indigo-900/10 border-indigo-100 dark:border-indigo-900/50'}`}>
-            <div className={`w-12 h-12 rounded-full flex items-center justify-center shrink-0 ${
-              notif.type === 'like' ? 'bg-pink-100 text-pink-600 dark:bg-pink-900/30' :
-              notif.type === 'match' ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30' :
-              notif.type === 'event' ? 'bg-amber-100 text-amber-600 dark:bg-amber-900/30' :
-              'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-            }`}>
-              {notif.type === 'like' && <Heart size={20} fill="currentColor" />}
-              {notif.type === 'match' && <Zap size={20} fill="currentColor" />}
-              {notif.type === 'comment' && <MessageCircle size={20} />}
-              {notif.type === 'event' && <Calendar size={20} />}
-              {notif.type === 'system' && <Bell size={20} />}
-            </div>
-            
-            <div className="flex-1">
-              <p className="text-slate-900 dark:text-white text-sm md:text-base leading-relaxed">
-                {notif.user && <span className="font-bold">{notif.user.name} </span>}
-                {notif.content}
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{notif.time}</p>
-            </div>
-
-            {!notif.read && (
-              <div className="w-3 h-3 rounded-full bg-indigo-600 mt-2 shrink-0"></div>
-            )}
-          </div>
-        ))}
-      </div>
-      
-      {notifications.length === 0 && (
-          <div className="text-center py-20 text-slate-400">
-              <Bell size={48} className="mx-auto mb-4 opacity-50" />
-              <p>No new notifications</p>
-          </div>
-      )}
+    <div className="page max-w-3xl">
+      <h1 className="mb-6 text-3xl font-extrabold tracking-tight">Notifications</h1>
+      {!data ? <Loading error={error} retry={reload} tall="h-16" /> : !data.length ? <EmptyState icon={<Bell size={30} />} title="Nothing new" description="Likes, comments, requests and event news show up here." /> : (
+        <ul className="card divide-y divide-slate-200 overflow-hidden dark:divide-slate-800">{data.map(n => { const Icon = ICONS[n.type], fresh = !n.read || seen.current.has(n.id), body = <><span className="relative">{n.from ? <Avatar person={n.from} /> : <span className="hex flex h-11 w-11 items-center justify-center bg-indigo-100 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-200"><Icon size={20} /></span>}{n.from && <span className="absolute -bottom-1 -right-1 rounded-full bg-indigo-600 p-1 text-white"><Icon size={11} /></span>}</span><span className="min-w-0 flex-1"><span className="block">{n.from && <strong className="text-slate-900 dark:text-white">{n.from.name} </strong>}{n.text}</span><span className="muted text-sm">{ago(n.at)}</span></span>{fresh && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-honey-400"><span className="sr-only">New</span></span>}</>, look = `flex w-full items-center gap-4 p-4 text-left ${!fresh ? '' : 'bg-indigo-50/70 dark:bg-indigo-950/50'}`; return <li key={n.id}>{n.link ? <button type="button" onClick={() => goTo(n.link!)} className={`${look} hover:bg-slate-100 dark:hover:bg-slate-800`}>{body}</button> : <div className={look}>{body}</div>}</li>; })}</ul>)}
     </div>
   );
 };

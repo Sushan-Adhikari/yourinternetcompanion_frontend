@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ToastType } from '../components/Toast';
 import { live } from '../services/client';
-import type { Live, Me } from '../types';
+import type { Live, Me, User } from '../types';
 
 // ---- addresses: #/messages/<id>, #/circle/<name> and so on, so links, reload and the back button work ----
 
@@ -20,8 +20,13 @@ export function useRoute() {
 
 export interface AppState {
   me: Me;
+  friends: User[];
+  /** Whether this site lets people add their own pictures. */
+  pictures: boolean;
   setMe: (me: Me) => void;
   refreshMe: () => Promise<void>;
+  /** Updates the numbers next to Messages, Discover and Notifications. */
+  refreshCounts: () => Promise<void>;
   toast: (message: string, type?: ToastType) => void;
   report: (kind: 'post' | 'user', id: string) => void;
   openCoins: () => void;

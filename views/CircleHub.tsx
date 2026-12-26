@@ -1,258 +1,40 @@
-
-import React, { useState, useEffect } from 'react';
-import { ArrowLeft, Users, Zap, TrendingUp, MessageSquare, Check, List } from 'lucide-react';
+import { Link2, MessageSquare, PenSquare } from 'lucide-react';
+import { useState } from 'react';
 import { Button } from '../components/Button';
-import { PostCard } from '../components/PostCard';
-import { Post, User } from '../types';
-import { ToastType } from '../components/Toast';
-import { Avatar } from '../components/Avatar';
-import { VerifiedBadge } from '../components/VerifiedBadge';
-import { UserProfileModal } from '../components/UserProfileModal';
+import { CircleIcon } from '../components/CircleIcon';
+import { EmptyState } from '../components/EmptyState';
+import { ConnectButton } from '../components/PersonActions';
+import { PersonRow } from '../components/PersonRow';
+import { PostList } from '../components/PostCard';
+import { PostComposer } from '../components/PostComposer';
+import { Loading } from '../components/Skeleton';
+import { useApp, useData, useTry } from '../lib/app';
+import { people } from '../lib/format';
 import { api } from '../services/api';
-import { Skeleton } from '../components/Skeleton';
+import { Back } from './Person';
 
-interface CircleHubProps {
-  circleName: string;
-  onBack: () => void;
-  currentUser: User;
-  onShowToast?: (message: string, type: ToastType) => void;
-}
-
-export const CircleHub: React.FC<CircleHubProps> = ({ circleName, onBack, currentUser, onShowToast }) => {
-  const [circlePosts, setCirclePosts] = useState<Post[]>([]);
-  const [members, setMembers] = useState<User[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [isJoined, setIsJoined] = useState(false);
-  const [activeTab, setActiveTab] = useState<'posts' | 'members'>('posts');
-  const [selectedUserProfile, setSelectedUserProfile] = useState<User | null>(null);
-
-  // Stats (simulated)
-  const memberCount = 1240;
-  const activeNow = 142;
-
-  useEffect(() => {
-      const fetchData = async () => {
-          setLoading(true);
-          try {
-              const [postsData, membersData] = await Promise.all([
-                  api.posts.getByCircle(circleName),
-                  api.circles.getMembers(circleName)
-              ]);
-              setCirclePosts(postsData);
-              setMembers(membersData);
-          } catch (e) {
-              console.error(e);
-          } finally {
-              setLoading(false);
-          }
-      };
-      fetchData();
-  }, [circleName]);
-
-  const handleJoinToggle = async () => {
-    // Optimistic UI
-    const newState = !isJoined;
-    setIsJoined(newState);
-    
-    try {
-        await api.circles.join(circleName);
-        if (newState) {
-            onShowToast?.(`You joined the ${circleName} circle!`, "success");
-        } else {
-            onShowToast?.(`You left the ${circleName} circle.`, "info");
-        }
-    } catch (e) {
-        setIsJoined(!newState); // Revert
-    }
-  };
-
-  const handleCopyLink = () => {
-      navigator.clipboard.writeText(`https://yourinternetcompanion.app/circle/${circleName}`);
-      onShowToast?.("Invite link copied to clipboard!", "success");
-  };
-
-  const handleConnect = async () => {
-      if (!selectedUserProfile) return;
-      try {
-          await api.users.connect(selectedUserProfile.id);
-          onShowToast?.("Connection request sent!", "success");
-          setSelectedUserProfile(null);
-      } catch (e) {
-          onShowToast?.("Failed to send request", "error");
-      }
-  };
-
-  if (loading) {
-      return (
-          <div className="p-10 max-w-7xl mx-auto w-full space-y-8">
-              <Skeleton height={200} variant="rectangular" />
-              <div className="grid grid-cols-3 gap-8">
-                  <div className="col-span-2 space-y-4">
-                      <Skeleton height={200} variant="rectangular" />
-                      <Skeleton height={200} variant="rectangular" />
-                  </div>
-                  <div className="space-y-4">
-                      <Skeleton height={150} variant="rectangular" />
-                  </div>
-              </div>
-          </div>
-      );
-  }
-
+export const CircleHub = ({ name }: { name: string }) => {
+  const { me, refreshMe, toast } = useApp(), attempt = useTry(), circle = useData(() => api.circles.get(name), name), posts = useData(() => api.posts.getByCircle(name), name, ['feed']), members = useData(() => api.circles.getMembers(name), name, ['people']);
+  const [tab, setTab] = useState<'posts' | 'members'>('posts'), [composing, setComposing] = useState(false), [tag, setTag] = useState(''), [popular, setPopular] = useState(false), c = circle.data;
+  if (!c) return <div className="page"><Back /><Loading error={circle.error} retry={circle.reload} /></div>;
+  const shown = (posts.data ?? []).filter(p => !tag || p.content.toLowerCase().includes(tag)), sorted = popular ? [...shown].sort((a, b) => b.likes + b.comments.length - a.likes - a.comments.length) : shown;
+  const join = async () => { const n = await attempt(() => api.circles.join(name), c.joined ? `You left ${name}.` : `You joined ${name}.`); if (n) { circle.setData(n); void refreshMe(); void members.reload(); } };
+  const invite = async () => { try { await navigator.clipboard.writeText(location.href); toast('Link copied.', 'success'); } catch { toast('The link could not be copied.', 'error'); } };
   return (
-    <div className="p-4 md:p-8 xl:p-10 max-w-7xl mx-auto w-full animate-in fade-in">
-      {/* Profile Modal */}
-      <UserProfileModal 
-        user={selectedUserProfile} 
-        isOpen={!!selectedUserProfile} 
-        onClose={() => setSelectedUserProfile(null)} 
-        onConnect={handleConnect}
-        onMessage={(userId) => { 
-            setSelectedUserProfile(null); 
-            onShowToast?.("Starting chat...", "info");
-        }}
-      />
-
-      <button onClick={onBack} className="flex items-center gap-2 text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-white mb-6 transition-colors">
-          <ArrowLeft size={20} /> Back to Dashboard
-      </button>
-
-      {/* Hero Header */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 md:p-10 shadow-sm border border-slate-100 dark:border-slate-800 mb-8 relative overflow-hidden">
-         <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none"></div>
-         
-         <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-             <div>
-                 <div className="flex items-center gap-3 mb-2">
-                     <span className="bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider">
-                         Circle Hub
-                     </span>
-                 </div>
-                 <h1 className="text-3xl md:text-5xl font-bold text-slate-900 dark:text-white mb-4">{circleName}</h1>
-                 <p className="text-slate-600 dark:text-slate-400 max-w-xl text-lg">
-                    A community for {circleName} enthusiasts to share ideas, ask questions, and connect.
-                 </p>
-             </div>
-             
-             <div className="flex flex-col gap-3 shrink-0">
-                 <Button 
-                    size="lg" 
-                    icon={isJoined ? <Check size={18}/> : <Zap size={18} />}
-                    variant={isJoined ? 'outline' : 'primary'}
-                    className={isJoined ? 'border-green-500 text-green-600 hover:bg-green-50' : ''}
-                    onClick={handleJoinToggle}
-                 >
-                    {isJoined ? 'Joined' : 'Join Circle'}
-                 </Button>
-                 <div className="flex items-center gap-4 text-sm text-slate-500 dark:text-slate-400 font-medium">
-                     <span className="flex items-center gap-1"><Users size={16}/> {(memberCount + (isJoined ? 1 : 0)).toLocaleString()} Members</span>
-                     <span className="flex items-center gap-1 text-green-600"><div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div> {activeNow} Online</span>
-                 </div>
-             </div>
-         </div>
-      </div>
-
-      <div className="flex gap-4 border-b border-slate-200 dark:border-slate-800 mb-6">
-          <button 
-            onClick={() => setActiveTab('posts')}
-            className={`pb-3 font-medium text-sm border-b-2 transition-colors flex items-center gap-2 ${activeTab === 'posts' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-white'}`}
-          >
-             <MessageSquare size={16} /> Discussions
-          </button>
-          <button 
-            onClick={() => setActiveTab('members')}
-            className={`pb-3 font-medium text-sm border-b-2 transition-colors flex items-center gap-2 ${activeTab === 'members' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-white'}`}
-          >
-             <Users size={16} /> Members
-          </button>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Main Content */}
-          <div className="lg:col-span-2 space-y-6">
-              
-              {activeTab === 'posts' && (
-                  <>
-                    <div className="flex items-center justify-between">
-                        <h2 className="text-xl font-bold text-slate-900 dark:text-white">Latest Discussions</h2>
-                        <select className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm px-3 py-1 outline-none focus:border-indigo-500">
-                            <option>Trending</option>
-                            <option>Recent</option>
-                            <option>Top All Time</option>
-                        </select>
-                    </div>
-
-                    {circlePosts.length > 0 ? (
-                        circlePosts.map(post => (
-                            <PostCard key={post.id} post={post} currentUser={currentUser} />
-                        ))
-                    ) : (
-                        <div className="bg-white dark:bg-slate-900 rounded-3xl p-12 text-center border border-slate-100 dark:border-slate-800">
-                            <MessageSquare size={48} className="mx-auto text-slate-300 dark:text-slate-600 mb-4" />
-                            <h3 className="text-lg font-bold text-slate-900 dark:text-white">No posts yet</h3>
-                            <p className="text-slate-500 dark:text-slate-400">Be the first to start a discussion in {circleName}!</p>
-                        </div>
-                    )}
-                  </>
-              )}
-
-              {activeTab === 'members' && (
-                  <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-100 dark:border-slate-800">
-                      <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-6">Top Contributors</h2>
-                      <div className="grid sm:grid-cols-2 gap-4">
-                          {members.map((user, i) => (
-                              <div 
-                                key={user.id + i} 
-                                onClick={() => setSelectedUserProfile(user)}
-                                className="flex items-center gap-3 p-3 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                              >
-                                  <Avatar src={user.avatar} alt={user.name} size="md" isOnline={user.isOnline} />
-                                  <div>
-                                      <p className="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-1">
-                                          {user.name}
-                                          {user.isVerified && <VerifiedBadge size={14}/>}
-                                      </p>
-                                      <p className="text-xs text-slate-500">{user.location}</p>
-                                  </div>
-                                  <div className="ml-auto">
-                                     <span className="text-xs font-bold text-amber-500 bg-amber-50 dark:bg-amber-900/20 px-2 py-1 rounded-full">Lvl {user.level}</span>
-                                  </div>
-                              </div>
-                          ))}
-                      </div>
-                  </div>
-              )}
+    <div className="page">
+      <Back />
+      <header className="mb-7 flex flex-col gap-5 sm:flex-row sm:items-center"><CircleIcon name={name} size="lg" /><div className="flex-1"><h1 className="text-4xl font-extrabold tracking-tight">{name}</h1><p className="mt-1">{c.about}</p><p className="muted mt-1 text-sm">{people(c.members, 'member')}{c.online > 0 && `, ${c.online} online now`}</p></div><div className="flex gap-2"><Button variant={c.joined ? 'outline' : 'primary'} onClick={join}>{c.joined ? 'Leave circle' : 'Join circle'}</Button><Button variant="outline" aria-label="Copy a link to this circle" title="Copy a link to this circle" onClick={invite}><Link2 size={19} /></Button></div></header>
+      <div className="mb-5 flex flex-wrap gap-2">{([['posts', 'Posts'], ['members', 'Members']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={`chip ${tab === k ? 'on' : ''}`}>{l}</button>)}</div>
+      {tab === 'members' ? (!members.data ? <Loading error={members.error} /> : <div className="card grid gap-x-10 gap-y-5 p-5 md:grid-cols-2">{members.data.map(u => <PersonRow key={u.id} user={u} note={u.id === me.id ? 'This is you' : undefined}>{u.id !== me.id && <ConnectButton user={u} />}</PersonRow>)}</div>)
+        : <div className="grid gap-8 lg:grid-cols-3">
+          <div className="space-y-5 lg:col-span-2">
+            <div className="flex items-center justify-between gap-3"><Button icon={<PenSquare size={18} />} onClick={() => setComposing(true)}>Write in {name}</Button><label className="text-sm font-medium"><span className="sr-only">Order</span><select className="field py-2" value={popular ? 'popular' : 'recent'} onChange={e => setPopular(e.target.value === 'popular')}><option value="recent">Newest first</option><option value="popular">Most talked about</option></select></label></div>
+            {tag && <p>Posts with <strong>{tag}</strong>. <button type="button" className="link" onClick={() => setTag('')}>Show all</button></p>}
+            {!posts.data ? <Loading error={posts.error} retry={posts.reload} /> : sorted.length ? <PostList posts={sorted} onChange={l => posts.setData(posts.data!.flatMap(p => { const i = l.find(x => x.id === p.id); return i ? [i] : sorted.some(x => x.id === p.id) ? [] : [p]; }))} /> : <EmptyState icon={<MessageSquare size={30} />} title="No posts here yet" description={`Start the conversation in ${name}.`} />}
           </div>
-
-          {/* Sidebar Info */}
-          <div className="space-y-6">
-              <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-sm border border-slate-100 dark:border-slate-800">
-                  <h3 className="font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
-                      <TrendingUp size={18} className="text-indigo-500"/> Trending Topics
-                  </h3>
-                  <div className="space-y-3">
-                      {['#BeginnerTips', '#Showcase', '#HelpNeeded', '#WeeklyChallenge'].map(tag => (
-                          <div key={tag} className="flex justify-between items-center group cursor-pointer">
-                              <span className="text-slate-600 dark:text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">{tag}</span>
-                              <span className="text-xs bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-md text-slate-500">24 posts</span>
-                          </div>
-                      ))}
-                  </div>
-              </div>
-
-              <div className="bg-gradient-to-br from-indigo-600 to-purple-700 rounded-3xl p-6 text-white">
-                  <h3 className="font-bold text-lg mb-2">Invite Friends</h3>
-                  <p className="text-indigo-100 text-sm mb-4">Grow this circle by inviting people who share your passion.</p>
-                  <Button 
-                    size="sm" 
-                    className="w-full bg-white !text-indigo-600 font-bold hover:bg-indigo-50 border-none"
-                    onClick={handleCopyLink}
-                  >
-                    Copy Invite Link
-                  </Button>
-              </div>
-          </div>
-      </div>
+          {c.topics.length > 0 && <aside><h2 className="mb-3 text-lg font-bold">What people write about</h2><div className="flex flex-wrap gap-2">{c.topics.map(t => <button key={t.tag} type="button" aria-pressed={tag === t.tag} onClick={() => setTag(tag === t.tag ? '' : t.tag)} className={`chip ${tag === t.tag ? 'on' : ''}`}>{t.tag}<span className="opacity-70">{t.posts}</span></button>)}</div></aside>}
+        </div>}
+      {composing && <PostComposer circle={name} placeholder={`Share something with ${name}`} onClose={() => setComposing(false)} onPosted={() => void posts.reload()} />}
     </div>
   );
 };

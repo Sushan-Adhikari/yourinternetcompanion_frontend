@@ -1,364 +1,39 @@
-
-import React, { useState, useEffect } from 'react';
-import { Shield, Trash2, Ban, Activity, AlertTriangle, Settings, ToggleLeft, ToggleRight, Download, Check, Flag, Eye, CheckCircle } from 'lucide-react';
+import { Ban, Check, Download, Trash2, TriangleAlert } from 'lucide-react';
+import { useState } from 'react';
+import { Avatar, PersonName } from '../components/Avatar';
 import { Button } from '../components/Button';
-import { ToastType } from '../components/Toast';
-import { Modal } from '../components/Modal';
-import { User, Report } from '../types';
+import { EmptyState } from '../components/EmptyState';
+import { Confirm } from '../components/Modal';
+import { Loading } from '../components/Skeleton';
+import { address, useData, useLive, useTry } from '../lib/app';
+import { ago, month } from '../lib/format';
 import { api } from '../services/api';
-import { Skeleton } from '../components/Skeleton';
+import type { AdminUser } from '../types';
+import { Toggle } from './Settings';
 
-interface AdminProps {
-  onShowToast?: (message: string, type: ToastType) => void;
-}
+const ICON = 'rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800';
+/** Quotes every value, and keeps a spreadsheet from running one as a formula. */
+const csv = (rows: (string | number)[][]) => rows.map(r => r.map(v => { const s = String(v); return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`; }).join(',')).join('\r\n');
 
-export const Admin: React.FC<AdminProps> = ({ onShowToast }) => {
-  const [activeTab, setActiveTab] = useState<'users' | 'reports' | 'verifications'>('users');
-  const [maintenanceMode, setMaintenanceMode] = useState(false);
-  const [allowRegistration, setAllowRegistration] = useState(true);
-  const [exporting, setExporting] = useState(false);
-  const [exportSuccess, setExportSuccess] = useState(false);
-  const [showDocModal, setShowDocModal] = useState(false);
-  
-  // Data State
-  const [users, setUsers] = useState<User[]>([]);
-  const [reports, setReports] = useState<Report[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-      const fetchData = async () => {
-          try {
-              const [usersData, reportsData] = await Promise.all([
-                  api.users.getAll(),
-                  api.reports.getAll()
-              ]);
-              setUsers(usersData);
-              setReports(reportsData);
-          } catch (e) {
-              onShowToast?.("Failed to load admin data", "error");
-          } finally {
-              setLoading(false);
-          }
-      };
-      fetchData();
-  }, [onShowToast]);
-
-  const handleExport = () => {
-      setExporting(true);
-      setTimeout(() => {
-          setExporting(false);
-          setExportSuccess(true);
-          onShowToast?.("User data exported to CSV", "success");
-          setTimeout(() => setExportSuccess(false), 3000);
-      }, 1500);
-  };
-
-  const handleAction = async (action: string, userName: string) => {
-      if (window.confirm(`Are you sure you want to ${action} ${userName}?`)) {
-          try {
-              await api.users.manageUser(userName, action);
-              onShowToast?.(`${action} applied to ${userName}`, "success");
-          } catch (e) {
-              onShowToast?.(`Failed to ${action} user`, "error");
-          }
-      }
-  };
-
-  const handleResolveReport = async (id: string) => {
-      await api.reports.resolve(id);
-      setReports(reports.map(r => r.id === id ? { ...r, status: 'resolved' } : r));
-      onShowToast?.(`Report ${id} marked as resolved`, "success");
-  };
-
-  const handleVerifyUser = async (userName: string, approve: boolean) => {
-      try {
-          await api.users.processVerification(userName, approve);
-          if (approve) {
-              onShowToast?.(`${userName} verification approved`, "success");
-          } else {
-              onShowToast?.(`${userName} verification rejected`, "info");
-          }
-      } catch (e) {
-          onShowToast?.("Failed to process verification", "error");
-      }
-  };
-
-  if (loading) {
-      return (
-          <div className="p-10 space-y-6 max-w-7xl mx-auto">
-              <Skeleton width={300} height={40} />
-              <div className="grid grid-cols-4 gap-4">
-                  {[1,2,3,4].map(i => <Skeleton key={i} height={100} variant="rectangular" />)}
-              </div>
-              <Skeleton height={400} variant="rectangular" />
-          </div>
-      );
-  }
-
+export const Admin = () => {
+  const { data, error, reload, setData } = useData(() => api.admin.overview(), '', ['people']), attempt = useTry(), [tab, setTab] = useState<'people' | 'badges' | 'reports'>('people'), [samples, setSamples] = useState(false), [removing, setRemoving] = useState<AdminUser | null>(null);
+  useLive(e => { if (e.type === 'note') void reload(); });
+  if (!data) return <div className="page"><h1 className="mb-6 text-3xl font-extrabold">Admin portal</h1><Loading error={error} retry={reload} /></div>;
+  const real = data.users.filter(u => !u.isSample), shown = samples ? data.users : real, waiting = data.reports.filter(r => r.status === 'pending').length;
+  const act = async (job: () => Promise<unknown>, done: string) => { await attempt(async () => { await job(); return true; }, done); await reload(); };
+  const change = async (s: Partial<typeof data.settings>) => { const settings = await attempt(() => api.admin.change(s)); if (settings) setData({ ...data, settings }); };
+  const save = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv([['username', 'name', 'joined', 'level', 'verified', 'suspended', 'warnings', 'sample'], ...shown.map(u => [u.username, u.name, new Date(u.joined).toISOString(), u.level, +u.isVerified, +u.suspended, u.warnings, +u.isSample])])], { type: 'text/csv' })); a.download = 'people.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
   return (
-    <div className="p-4 md:p-8 xl:p-10 space-y-8 animate-in fade-in max-w-7xl mx-auto w-full">
-        
-        {/* Document Viewer Modal */}
-        <Modal isOpen={showDocModal} onClose={() => setShowDocModal(false)} title="Verification Documents" size="lg">
-            <div className="space-y-6">
-                <div>
-                    <h4 className="font-bold text-slate-900 dark:text-white mb-3">Front ID</h4>
-                    <div className="aspect-video bg-slate-100 dark:bg-slate-800 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700">
-                        <img src="https://picsum.photos/seed/idfront/600/400" className="w-full h-full object-cover" alt="ID Front" />
-                    </div>
-                </div>
-                <div>
-                    <h4 className="font-bold text-slate-900 dark:text-white mb-3">Back ID</h4>
-                    <div className="aspect-video bg-slate-100 dark:bg-slate-800 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700">
-                        <img src="https://picsum.photos/seed/idback/600/400" className="w-full h-full object-cover" alt="ID Back" />
-                    </div>
-                </div>
-                <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
-                    <Button variant="danger" onClick={() => { setShowDocModal(false); handleVerifyUser('John Doe', false); }}>Reject</Button>
-                    <Button onClick={() => { setShowDocModal(false); handleVerifyUser('John Doe', true); }}>Approve Verification</Button>
-                </div>
-            </div>
-        </Modal>
-
-        <header className="flex flex-col md:flex-row justify-between md:items-center gap-4">
-            <div>
-                <h1 className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <Shield className="text-indigo-600 dark:text-indigo-400" /> Admin Portal
-                </h1>
-                <p className="text-slate-500 dark:text-slate-400 mt-1">Manage users, content, and system health.</p>
-            </div>
-            <div className="flex gap-2">
-                <span className={`px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 ${maintenanceMode ? 'bg-amber-100 text-amber-700' : 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'}`}>
-                    <Activity size={12} /> {maintenanceMode ? 'Maintenance Mode' : 'System Healthy'}
-                </span>
-            </div>
-        </header>
-
-        {/* Stats Row */}
-        <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <StatCard label="Total Users" value={users.length.toString()} />
-            <StatCard label="Active Today" value={Math.floor(users.length * 0.6).toString()} />
-            <StatCard label="Reports" value={reports.filter(r => r.status === 'pending').length.toString()} alert={reports.some(r => r.status === 'pending')} />
-            <StatCard label="Verifications" value="1" />
-        </div>
-
-        {/* Platform Settings */}
-        <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800 p-6">
-            <h3 className="font-bold text-lg text-slate-900 dark:text-white mb-6 flex items-center gap-2">
-                <Settings size={20} /> Platform Controls
-            </h3>
-            <div className="grid md:grid-cols-3 gap-6">
-                 <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 flex flex-col gap-3">
-                     <div className="flex justify-between items-start">
-                         <div>
-                             <p className="font-bold text-slate-900 dark:text-white">Maintenance Mode</p>
-                             <p className="text-xs text-slate-500">Disable app for all non-admin users.</p>
-                         </div>
-                         <button onClick={() => setMaintenanceMode(!maintenanceMode)} className={`text-2xl transition-colors ${maintenanceMode ? 'text-indigo-600' : 'text-slate-400'}`}>
-                             {maintenanceMode ? <ToggleRight size={32} /> : <ToggleLeft size={32} />}
-                         </button>
-                     </div>
-                 </div>
-
-                 <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 flex flex-col gap-3">
-                     <div className="flex justify-between items-start">
-                         <div>
-                             <p className="font-bold text-slate-900 dark:text-white">Allow Registration</p>
-                             <p className="text-xs text-slate-500">Toggle public sign-ups.</p>
-                         </div>
-                         <button onClick={() => setAllowRegistration(!allowRegistration)} className={`text-2xl transition-colors ${allowRegistration ? 'text-indigo-600' : 'text-slate-400'}`}>
-                             {allowRegistration ? <ToggleRight size={32} /> : <ToggleLeft size={32} />}
-                         </button>
-                     </div>
-                 </div>
-
-                 <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 flex flex-col gap-3">
-                     <div className="flex justify-between items-start">
-                         <div>
-                             <p className="font-bold text-slate-900 dark:text-white">Beta Features</p>
-                             <p className="text-xs text-slate-500">Enable experimental AI matching.</p>
-                         </div>
-                         <button className="text-2xl text-slate-400">
-                             <ToggleLeft size={32} />
-                         </button>
-                     </div>
-                 </div>
-            </div>
-        </div>
-
-        {/* Main Content Area */}
-        <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800 overflow-hidden w-full">
-            <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                <div className="flex gap-4 border-b border-transparent overflow-x-auto">
-                     <button 
-                        onClick={() => setActiveTab('users')}
-                        className={`pb-2 font-bold text-sm whitespace-nowrap ${activeTab === 'users' ? 'text-indigo-600 border-b-2 border-indigo-600' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'}`}
-                     >
-                         User Management
-                     </button>
-                     <button 
-                        onClick={() => setActiveTab('verifications')}
-                        className={`pb-2 font-bold text-sm whitespace-nowrap ${activeTab === 'verifications' ? 'text-indigo-600 border-b-2 border-indigo-600' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'}`}
-                     >
-                         Verifications (Pending)
-                     </button>
-                     <button 
-                        onClick={() => setActiveTab('reports')}
-                        className={`pb-2 font-bold text-sm whitespace-nowrap ${activeTab === 'reports' ? 'text-indigo-600 border-b-2 border-indigo-600' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'}`}
-                     >
-                         Moderation Queue
-                     </button>
-                </div>
-
-                {activeTab === 'users' && (
-                    <Button 
-                        size="sm" 
-                        variant="outline" 
-                        onClick={handleExport}
-                        isLoading={exporting}
-                        className={exportSuccess ? 'text-green-600 border-green-200' : ''}
-                    >
-                        {exportSuccess ? <><Check size={16} className="mr-2"/> Exported</> : <><Download size={16} className="mr-2"/> Export CSV</>}
-                    </Button>
-                )}
-            </div>
-
-            <div className="overflow-x-auto w-full">
-                {activeTab === 'users' && (
-                    <table className="w-full text-left whitespace-nowrap min-w-[600px] lg:min-w-full">
-                        <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-xs uppercase font-semibold">
-                            <tr>
-                                <th className="px-6 py-4">User</th>
-                                <th className="px-6 py-4">Status</th>
-                                <th className="px-6 py-4">Joined</th>
-                                <th className="px-6 py-4">Level</th>
-                                <th className="px-6 py-4">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                            {users.map(user => (
-                                <tr key={user.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                                    <td className="px-6 py-4">
-                                        <div className="flex items-center gap-3">
-                                            <img src={user.avatar} className="w-8 h-8 rounded-full" alt="" />
-                                            <div>
-                                                <div className="font-medium text-slate-900 dark:text-white flex items-center gap-1">
-                                                    {user.name}
-                                                    {user.isVerified && <CheckCircle size={12} className="text-blue-500" />}
-                                                </div>
-                                                <div className="text-xs text-slate-500">{user.location}</div>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td className="px-6 py-4">
-                                        <span className={`px-2 py-1 rounded-full text-xs font-bold ${user.isOnline ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-600'}`}>
-                                            {user.isOnline ? 'Active' : 'Offline'}
-                                        </span>
-                                    </td>
-                                    <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-400">{user.joinedDate}</td>
-                                    <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-400">Lvl {user.level}</td>
-                                    <td className="px-6 py-4">
-                                        <div className="flex gap-2">
-                                            <button onClick={() => handleAction('warn', user.name)} className="p-1 text-slate-400 hover:text-amber-500 transition-colors" title="Warn"><AlertTriangle size={16}/></button>
-                                            <button onClick={() => handleAction('ban', user.name)} className="p-1 text-slate-400 hover:text-red-500 transition-colors" title="Ban"><Ban size={16}/></button>
-                                            <button onClick={() => handleAction('delete', user.name)} className="p-1 text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors" title="Delete"><Trash2 size={16}/></button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                )}
-                
-                {activeTab === 'verifications' && (
-                     <table className="w-full text-left whitespace-nowrap min-w-[600px] lg:min-w-full">
-                        <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-xs uppercase font-semibold">
-                            <tr>
-                                <th className="px-6 py-4">User</th>
-                                <th className="px-6 py-4">Documents</th>
-                                <th className="px-6 py-4">Request Date</th>
-                                <th className="px-6 py-4">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                             {/* Mock Pending User - In real app, fetch from api.verifications.getPending() */}
-                             <tr className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                                <td className="px-6 py-4">
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-8 h-8 rounded-full bg-slate-200"></div>
-                                        <div>
-                                            <div className="font-medium text-slate-900 dark:text-white">John Doe (Pending)</div>
-                                            <div className="text-xs text-slate-500">john.doe@example.com</div>
-                                        </div>
-                                    </div>
-                                </td>
-                                <td className="px-6 py-4 text-sm text-indigo-600 underline cursor-pointer" onClick={() => setShowDocModal(true)}>View ID Documents</td>
-                                <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-400">Oct 24, 2023</td>
-                                <td className="px-6 py-4">
-                                    <div className="flex gap-2">
-                                        <Button size="sm" onClick={() => handleVerifyUser('John Doe', true)} className="bg-green-600 hover:bg-green-700 h-8 px-3">Approve</Button>
-                                        <Button size="sm" variant="danger" onClick={() => handleVerifyUser('John Doe', false)} className="h-8 px-3">Reject</Button>
-                                    </div>
-                                </td>
-                            </tr>
-                        </tbody>
-                     </table>
-                )}
-
-                {activeTab === 'reports' && (
-                    <table className="w-full text-left whitespace-nowrap min-w-[600px] lg:min-w-full">
-                        <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-xs uppercase font-semibold">
-                            <tr>
-                                <th className="px-6 py-4">Type</th>
-                                <th className="px-6 py-4">Reported By</th>
-                                <th className="px-6 py-4">Reason</th>
-                                <th className="px-6 py-4">Status</th>
-                                <th className="px-6 py-4">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                            {reports.map(report => (
-                                <tr key={report.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                                    <td className="px-6 py-4">
-                                        <div className="flex items-center gap-2 text-sm font-medium text-slate-900 dark:text-white capitalize">
-                                            {report.type === 'post' ? <Flag size={14} className="text-red-500" /> : <Shield size={14} className="text-amber-500" />}
-                                            {report.type}
-                                        </div>
-                                    </td>
-                                    <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-400">
-                                        {report.reporter}
-                                        <div className="text-[10px] text-slate-400">{report.timestamp}</div>
-                                    </td>
-                                    <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-400 max-w-[200px] truncate">{report.reason}</td>
-                                    <td className="px-6 py-4">
-                                        <span className={`px-2 py-1 rounded-full text-xs font-bold ${
-                                            report.status === 'pending' ? 'bg-amber-100 text-amber-700' : 
-                                            report.status === 'resolved' ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-600'
-                                        }`}>
-                                            {report.status}
-                                        </span>
-                                    </td>
-                                    <td className="px-6 py-4">
-                                        <div className="flex gap-2">
-                                            <button className="p-1 text-slate-400 hover:text-indigo-500 transition-colors" title="View Content"><Eye size={16}/></button>
-                                            <button onClick={() => handleResolveReport(report.id)} className="p-1 text-slate-400 hover:text-green-500 transition-colors" title="Resolve"><Check size={16}/></button>
-                                            <button className="p-1 text-slate-400 hover:text-red-500 transition-colors" title="Delete Content"><Trash2 size={16}/></button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                )}
-            </div>
-        </div>
+    <div className="page">
+      <h1 className="mb-6 text-3xl font-extrabold tracking-tight">Admin portal</h1>
+      <dl className="card mb-6 grid grid-cols-2 divide-slate-200 md:grid-cols-4 md:divide-x dark:divide-slate-800">{([['Accounts', real.length], ['Active today', data.activeToday], ['Open reports', waiting], ['Badge requests', data.verifications.length]] as const).map(([l, n]) => <div key={l} className="flex flex-col-reverse p-5"><dt className="muted text-sm">{l}</dt><dd className={`text-3xl font-extrabold ${n && l !== 'Accounts' && l !== 'Active today' ? 'text-honey-600 dark:text-honey-300' : 'text-slate-900 dark:text-white'}`}>{n}</dd></div>)}</dl>
+      <section className="card mb-8 grid gap-x-10 px-6 py-3 md:grid-cols-3" aria-label="Controls"><Toggle label="Pause the site" hint="People can read, but not change anything." on={data.settings.maintenance} onChange={maintenance => change({ maintenance })} /><Toggle label="New accounts" on={data.settings.registration} onChange={registration => change({ registration })} /><Toggle label="Pictures" hint="Let people add their own." on={data.settings.pictures} onChange={pictures => change({ pictures })} /></section>
+      <div className="mb-4 flex flex-wrap items-center gap-2">{([['people', 'People'], ['badges', 'Badge requests'], ['reports', 'Reports']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={`chip ${tab === k ? 'on' : ''}`}>{l}</button>)}{tab === 'people' && <><label className="ml-auto flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-indigo-600" checked={samples} onChange={e => setSamples(e.target.checked)} />Show sample people</label><Button size="sm" variant="outline" icon={<Download size={16} />} onClick={save}>Save as CSV</Button></>}</div>
+      {tab === 'people' && <div className="card overflow-x-auto"><table className="w-full min-w-[620px] text-left text-sm"><thead className="border-b border-slate-200 dark:border-slate-800"><tr>{['Person', 'State', 'Joined', 'Level', ''].map((h, i) => <th key={i} className="px-5 py-3 font-semibold">{h || <span className="sr-only">Actions</span>}</th>)}</tr></thead><tbody className="divide-y divide-slate-200 dark:divide-slate-800">{shown.map(u => <tr key={u.id}><td className="px-5 py-3"><a href={address('user', u.id)} className="flex items-center gap-3 font-semibold text-slate-900 hover:underline dark:text-white"><Avatar person={u} size="sm" /><PersonName person={u} /></a></td><td className="px-5">{u.suspended ? <strong className="text-red-600 dark:text-red-400">Suspended</strong> : u.isOnline ? 'Online' : 'Offline'}{u.warnings > 0 && `, warned ${u.warnings === 1 ? 'once' : `${u.warnings} times`}`}</td><td className="px-5">{month(u.joined)}</td><td className="px-5">{u.level}</td><td className="whitespace-nowrap px-5 text-right">{u.isAdmin ? <span className="muted">Runs the site</span> : <>
+        <button type="button" className={ICON} aria-label={`Warn ${u.name}`} title="Warn" onClick={() => act(() => api.admin.manageUser(u.id, 'warn'), `${u.name} was warned.`)}><TriangleAlert size={18} /></button><button type="button" className={`${ICON} ${u.suspended ? '!text-red-600' : ''}`} aria-pressed={u.suspended} aria-label={`Suspend ${u.name}`} title={u.suspended ? 'End suspension' : 'Suspend'} onClick={() => act(() => api.admin.manageUser(u.id, 'suspend'), u.suspended ? `${u.name} can sign in again.` : `${u.name} is suspended.`)}><Ban size={18} /></button><button type="button" className={ICON} aria-label={`Delete ${u.name}`} title="Delete" onClick={() => setRemoving(u)}><Trash2 size={18} /></button></>}</td></tr>)}</tbody></table></div>}
+      {tab === 'badges' && (data.verifications.length ? <ul className="space-y-4">{data.verifications.map(v => <li key={v.user.id} className="card flex flex-wrap items-center gap-4 p-5"><Avatar person={v.user} /><div className="min-w-0 flex-1"><a href={address('user', v.user.id)} className="font-bold hover:underline">{v.user.name}</a><span className="muted text-sm"> asked {ago(v.at)}</span><p className="[overflow-wrap:anywhere]">{v.note}</p></div><Button size="sm" variant="ghost" onClick={() => act(() => api.admin.verify(v.user.id, false), 'Request turned down.')}>Turn down</Button><Button size="sm" onClick={() => act(() => api.admin.verify(v.user.id, true), `${v.user.name} has the badge.`)}>Give badge</Button></li>)}</ul> : <EmptyState icon={<Check size={30} />} title="No requests" description="People ask for the badge in Settings." />)}
+      {tab === 'reports' && (data.reports.length ? <ul className="space-y-4">{data.reports.map(r => <li key={r.id} className={`card p-5 ${r.status === 'pending' ? '' : 'opacity-60'}`}><p className="font-bold text-slate-900 dark:text-white">{r.reason}</p><p className="muted text-sm">{r.kind === 'post' ? 'A post' : 'A person'} reported by {r.by.name}, {ago(r.at)}</p><blockquote className="my-3 rounded-xl bg-slate-100 px-4 py-3 [overflow-wrap:anywhere] dark:bg-slate-800">{r.about}{r.author && r.kind === 'post' && <span className="muted block text-sm">Written by {r.author.name}</span>}</blockquote>{r.more && <p className="mb-3 [overflow-wrap:anywhere]">{r.more}</p>}{r.status === 'pending' ? <div className="flex flex-wrap gap-2">{r.kind === 'post' && <Button size="sm" variant="danger" onClick={() => act(() => api.admin.closeReport(r.id, 'remove'), 'Post removed.')}>Remove post</Button>}<Button size="sm" variant="outline" onClick={() => act(() => api.admin.closeReport(r.id, 'resolve'), 'Report closed.')}>Mark as handled</Button><Button size="sm" variant="ghost" onClick={() => act(() => api.admin.closeReport(r.id, 'dismiss'), 'Report dismissed.')}>Dismiss</Button></div> : <p className="text-sm">{r.status === 'resolved' ? 'Handled' : 'Dismissed'}</p>}</li>)}</ul> : <EmptyState icon={<Check size={30} />} title="No reports" description="Reports about posts and people arrive here." />)}
+      {removing && <Confirm title={`Delete ${removing.name}?`} text="The account and everything this person wrote are removed for good." action="Delete" onClose={() => setRemoving(null)} onConfirm={() => { const u = removing; setRemoving(null); void act(() => api.admin.manageUser(u.id, 'delete'), `${u.name} was deleted.`); }} />}
     </div>
   );
 };
-
-const StatCard = ({ label, value, alert }: { label: string, value: string, alert?: boolean }) => (
-    <div className={`p-4 rounded-2xl border ${alert ? 'bg-red-50 dark:bg-red-900/20 border-red-100 dark:border-red-900' : 'bg-white dark:bg-slate-900 border-slate-100 dark:border-slate-800'}`}>
-        <p className={`text-xs font-bold uppercase tracking-wider mb-1 ${alert ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'}`}>{label}</p>
-        <p className={`text-2xl font-bold ${alert ? 'text-red-700 dark:text-red-300' : 'text-slate-900 dark:text-white'}`}>{value}</p>
-    </div>
-);

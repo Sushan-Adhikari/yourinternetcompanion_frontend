@@ -9,8 +9,8 @@ import { Button } from './Button';
 import { FileUploader } from './FileUploader';
 import { Modal } from './Modal';
 
-export const StoryRail = ({ pictures }: { pictures: boolean }) => {
-  const { me, refreshMe } = useApp(), attempt = useTry(), { data: stories = [], reload } = useData(() => api.posts.getStories(), '', ['feed']);
+export const StoryRail = () => {
+  const { me, pictures, refreshMe } = useApp(), attempt = useTry(), { data: stories = [], reload } = useData(() => api.posts.getStories(), '', ['feed']);
   const [at, setAt] = useState<number | null>(null), [adding, setAdding] = useState(false), [image, setImage] = useState(''), [busy, setBusy] = useState(false), dialog = useRef<HTMLDialogElement>(null);
   const story = at === null ? undefined : stories[at], close = () => { setAt(null); void reload(); }, step = (n: number) => { const next = (at ?? 0) + n; if (stories[next]) setAt(next); else close(); };
   const latest = useRef(step); latest.current = step;

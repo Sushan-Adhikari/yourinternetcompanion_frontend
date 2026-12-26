@@ -1,177 +1,76 @@
-
-import React, { useState, useEffect } from 'react';
-import { User } from '../types';
-import { X, Heart, Check, Zap, MapPin, Info } from 'lucide-react';
+import { Check, MapPin, UserPlus, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Avatar, PersonName } from '../components/Avatar';
 import { Button } from '../components/Button';
-import { analyzeCompatibility } from '../services/geminiService';
-import { Avatar } from '../components/Avatar';
-import { UserProfileModal } from '../components/UserProfileModal';
+import { CircleIcon } from '../components/CircleIcon';
+import { EmptyState } from '../components/EmptyState';
+import { ConnectButton, Match, MessageButton } from '../components/PersonActions';
+import { PersonRow } from '../components/PersonRow';
+import { Loading } from '../components/Skeleton';
+import { Interests } from '../components/UserProfile';
+import { address, go, useApp, useData, useRoute, useTry } from '../lib/app';
+import { first, people } from '../lib/format';
 import { api } from '../services/api';
-import { storageService } from '../services/storage';
-import { Skeleton } from '../components/Skeleton';
+import type { User } from '../types';
 
-export const Discover: React.FC = () => {
-  const [users, setUsers] = useState<User[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [direction, setDirection] = useState<'left' | 'right' | null>(null);
-  const [aiAnalysis, setAiAnalysis] = useState<string | null>(null);
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [showProfileModal, setShowProfileModal] = useState(false);
-
-  useEffect(() => {
-      const loadUsers = async () => {
-          try {
-              const data = await api.users.getRecommended();
-              setUsers(data);
-          } catch (e) {
-              console.error(e);
-          } finally {
-              setLoading(false);
-          }
-      };
-      loadUsers();
-  }, []);
-
-  const currentUser = users[currentIndex];
-  const isFinished = currentIndex >= users.length && users.length > 0;
-  const myProfile = storageService.getUser();
-
-  useEffect(() => {
-    if (currentUser) {
-        setIsAnalyzing(true);
-        analyzeCompatibility(myProfile, currentUser).then(analysis => {
-            setAiAnalysis(analysis);
-            setIsAnalyzing(false);
-        });
-    }
-  }, [currentUser, myProfile]);
-
-  const handleSwipe = (dir: 'left' | 'right') => {
-    setDirection(dir);
-    setTimeout(() => {
-      setCurrentIndex(prev => prev + 1);
-      setDirection(null);
-      setAiAnalysis(null);
-    }, 300); // Wait for animation
-  };
-
-  if (loading) {
-      return (
-          <div className="h-[calc(100dvh-60px)] flex items-center justify-center">
-             <div className="w-full max-w-sm aspect-[3/4.8] bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-xl border border-slate-100 dark:border-slate-800">
-                 <Skeleton height="55%" width="100%" className="mb-4 rounded-2xl" />
-                 <Skeleton height={24} width="60%" className="mb-2" />
-                 <Skeleton height={16} width="40%" className="mb-4" />
-                 <Skeleton height={80} width="100%" />
-             </div>
-          </div>
-      );
-  }
-
-  if (isFinished || users.length === 0) {
-    return (
-      <div className="h-[calc(100dvh-60px)] md:h-[calc(100vh-40px)] flex flex-col items-center justify-center p-6 text-center">
-        <div className="w-20 h-20 bg-indigo-50 dark:bg-indigo-900/30 rounded-full flex items-center justify-center text-indigo-600 dark:text-indigo-400 mb-6 animate-in zoom-in">
-            <Check size={40} />
-        </div>
-        <h2 className="text-2xl font-bold text-slate-900 dark:text-white mb-2">You're all caught up!</h2>
-        <p className="text-slate-500 dark:text-slate-400 mb-8 max-w-xs">We're looking for more people who share your vibe. Check back later.</p>
-        <Button onClick={() => setCurrentIndex(0)}>Review Again</Button>
-      </div>
-    );
-  }
-
+export const Discover = () => {
+  const { arg } = useRoute(), tab = arg === 'circles' || arg === 'connections' ? arg : 'people', requests = useData(() => api.users.getRequests(), '', ['people']);
   return (
-    <div className="h-[calc(100dvh-60px)] md:h-[calc(100vh)] flex flex-col items-center justify-center p-4 relative overflow-hidden w-full">
-      
-      {/* Background Decorative Elements */}
-      <div className="absolute top-1/4 left-10 w-64 h-64 bg-indigo-300 dark:bg-indigo-900 rounded-full mix-blend-multiply dark:mix-blend-screen filter blur-3xl opacity-20 animate-blob pointer-events-none"></div>
-      <div className="absolute top-1/3 right-10 w-64 h-64 bg-teal-300 dark:bg-teal-900 rounded-full mix-blend-multiply dark:mix-blend-screen filter blur-3xl opacity-20 animate-blob animation-delay-2000 pointer-events-none"></div>
-
-      {/* User Profile Modal for detailed view */}
-      <UserProfileModal 
-        user={currentUser}
-        isOpen={showProfileModal}
-        onClose={() => setShowProfileModal(false)}
-        onConnect={() => {
-            setShowProfileModal(false);
-            handleSwipe('right');
-        }}
-      />
-
-      {/* Card Stack */}
-      <div className={`relative w-full max-w-[320px] sm:max-w-[360px] md:max-w-sm aspect-[3/4.8] md:aspect-[3/4.2] transition-transform duration-300 ${direction === 'left' ? '-translate-x-full rotate-[-20deg] opacity-0' : direction === 'right' ? 'translate-x-full rotate-[20deg] opacity-0' : ''}`}>
-        
-        {/* The Card */}
-        <div className="absolute inset-0 bg-white dark:bg-slate-900 rounded-3xl shadow-xl overflow-hidden border border-slate-100 dark:border-slate-800 flex flex-col">
-            <div className="relative h-[55%] shrink-0">
-                <img src={currentUser.avatar} alt={currentUser.name} className="w-full h-full object-cover" />
-                <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/80 to-transparent p-6 pt-20">
-                    <h2 className="text-2xl md:text-3xl font-bold text-white">{currentUser.name}</h2>
-                    <div className="flex items-center gap-1 text-white/90 text-sm mt-1">
-                        <MapPin size={14} /> {currentUser.location}
-                    </div>
-                </div>
-                {currentUser.matchScore && (
-                    <div className="absolute top-4 right-4 bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm px-3 py-1 rounded-full text-indigo-600 dark:text-indigo-400 font-bold text-sm shadow-sm flex items-center gap-1">
-                        <Zap size={14} fill="currentColor" /> {currentUser.matchScore}% Match
-                    </div>
-                )}
-                
-                {/* View Profile Trigger */}
-                <button 
-                    onClick={() => setShowProfileModal(true)}
-                    className="absolute top-4 left-4 p-2 bg-black/40 hover:bg-black/60 backdrop-blur-md rounded-full text-white transition-colors"
-                    title="View Full Profile"
-                >
-                    <Info size={20} />
-                </button>
-            </div>
-            
-            <div className="p-5 md:p-6 flex-1 flex flex-col min-h-0">
-                <div className="flex gap-2 flex-wrap mb-3 md:mb-4 shrink-0">
-                    {currentUser.interests.slice(0,3).map(i => (
-                        <span key={i.id} className="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-full text-xs font-medium whitespace-nowrap">
-                            {i.name}
-                        </span>
-                    ))}
-                    {currentUser.interests.length > 3 && <span className="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-full text-xs font-medium">+{currentUser.interests.length - 3}</span>}
-                </div>
-                <p className="text-slate-600 dark:text-slate-300 text-sm leading-relaxed mb-auto line-clamp-3 md:line-clamp-4">{currentUser.bio}</p>
-                
-                {/* AI Insight */}
-                <div className="mt-3 md:mt-4 p-3 bg-indigo-50 dark:bg-indigo-900/20 rounded-xl border border-indigo-100 dark:border-indigo-800 shrink-0">
-                    <div className="flex items-center gap-2 mb-1">
-                        <div className="w-4 h-4 bg-indigo-600 rounded-full flex items-center justify-center shrink-0">
-                            <Zap size={10} className="text-white" />
-                        </div>
-                        <span className="text-[10px] uppercase font-bold text-indigo-700 dark:text-indigo-300 tracking-wider">AI Insight</span>
-                    </div>
-                    <p className="text-xs text-indigo-900 dark:text-indigo-200 italic line-clamp-2">
-                        {isAnalyzing ? "Analyzing..." : aiAnalysis}
-                    </p>
-                </div>
-            </div>
-        </div>
-
-        {/* Controls */}
-        <div className="absolute -bottom-20 left-0 right-0 flex justify-center gap-6">
-            <button 
-                onClick={() => handleSwipe('left')}
-                className="w-14 h-14 bg-white dark:bg-slate-800 rounded-full shadow-lg shadow-slate-200 dark:shadow-none text-slate-400 dark:text-slate-500 hover:text-red-500 hover:bg-red-50 dark:hover:bg-slate-700 flex items-center justify-center transition-all hover:scale-110 active:scale-95 border border-slate-100 dark:border-slate-700"
-            >
-                <X size={28} />
-            </button>
-            <button 
-                onClick={() => handleSwipe('right')}
-                className="w-14 h-14 bg-indigo-600 rounded-full shadow-lg shadow-indigo-300 dark:shadow-none text-white flex items-center justify-center transition-all hover:scale-110 hover:bg-indigo-700 active:scale-95"
-            >
-                <Heart size={28} fill="currentColor" />
-            </button>
-        </div>
-
-      </div>
+    <div className="page">
+      <h1 className="mb-5 text-3xl font-extrabold tracking-tight">Discover</h1>
+      <nav aria-label="Discover" className="mb-7 flex gap-2">{([['people', 'New people'], ['connections', 'Connections'], ['circles', 'Circles']] as const).map(([k, l]) => <a key={k} href={address('discover', k)} aria-current={tab === k ? 'page' : undefined} className={`chip ${tab === k ? 'on' : ''}`}>{l}{k === 'connections' && !!requests.data?.length && <span className="rounded-full bg-honey-400 px-1.5 text-xs font-bold text-honey-900">{requests.data.length}</span>}</a>)}</nav>
+      {tab === 'people' ? <Deck /> : tab === 'circles' ? <Circles /> : <Connections requests={requests.data ?? []} reload={requests.reload} />}
     </div>
   );
+};
+
+/** One person at a time, best match first. Swipe, use the arrow keys, or press a button. */
+const Deck = () => {
+  const { refreshMe } = useApp(), attempt = useTry(), { data, error, loading, reload } = useData(() => api.users.getRecommended());
+  const [gone, setGone] = useState<string[]>([]), [leaving, setLeaving] = useState<'left' | 'right' | null>(null), [met, setMet] = useState<User | null>(null), [drag, setDrag] = useState(0), from = useRef<number | null>(null);
+  const left = (data ?? []).filter(u => !gone.includes(u.id)), user = left[0], after = left[1];
+  const choose = async (dir: 'left' | 'right') => {
+    if (!user || leaving) return;
+    setLeaving(dir); setDrag(0);
+    const r = await attempt(() => (dir === 'right' ? api.users.connect(user.id) : api.users.pass(user.id).then(() => 'passed')));
+    setTimeout(() => { if (r !== undefined) { setGone(g => [...g, user.id]); setMet(dir === 'right' && r === 'friends' ? user : null); if (dir === 'right') void refreshMe(); } setLeaving(null); }, 220);
+  };
+  const latest = useRef(choose); latest.current = choose;
+  useEffect(() => { const f = (e: KeyboardEvent) => { if (document.querySelector('dialog[open]') || /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName)) return; if (e.key === 'ArrowLeft') void latest.current('left'); if (e.key === 'ArrowRight') void latest.current('right'); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
+  if (loading || error) return <Loading error={error} retry={reload} rows={1} tall="h-96 max-w-md mx-auto" />;
+  const shift = leaving ? (leaving === 'left' ? -420 : 420) : drag;
+  return (
+    <div className="mx-auto max-w-md">
+      {met && <div role="status" className="mb-4 flex items-center gap-3 rounded-2xl bg-indigo-600 p-4 text-white"><Avatar person={met} size="sm" /><p className="flex-1 font-semibold">You and {first(met.name)} are connected.</p><Button size="sm" variant="light" onClick={() => go('messages', met.id)}>Say hello</Button></div>}
+      {!user ? <EmptyState icon={<Check size={32} />} title="That is everybody for now" description="New people are added as they sign up. You can also look again at the ones you passed." action={<Button onClick={async () => { await attempt(() => api.users.resetPassed()); setGone([]); setMet(null); await reload(); }}>Look again</Button>} /> : <>
+        <div className="relative">
+          {after && <div aria-hidden="true" className="card absolute inset-x-4 -bottom-2 top-4 -z-0" />}
+          <article key={user.id} aria-label={user.name} className={`card relative select-none overflow-hidden ${from.current === null ? 'transition-all duration-200' : ''}`} style={{ transform: `translateX(${shift}px) rotate(${shift / 40}deg)`, opacity: leaving ? 0 : 1, touchAction: 'pan-y' }}
+            onPointerDown={e => { if ((e.target as HTMLElement).closest('a,button')) return; from.current = e.clientX; e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={e => { if (from.current !== null) setDrag(e.clientX - from.current); }}
+            onPointerUp={() => { const d = drag; from.current = null; if (Math.abs(d) > 110) void choose(d > 0 ? 'right' : 'left'); else setDrag(0); }} onPointerCancel={() => { from.current = null; setDrag(0); }}>
+            <div className="flex flex-col items-center bg-indigo-50 px-6 pb-4 pt-5 text-center sm:pb-5 sm:pt-8 dark:bg-indigo-950"><Avatar person={user} size="xl" isOnline={user.isOnline} /><h2 className="mt-3 text-2xl font-extrabold"><a href={address('user', user.id)} className="hover:underline"><PersonName person={user} /></a></h2>{user.location && <p className="muted mt-0.5 flex items-center gap-1"><MapPin size={15} />{user.location}</p>}<Match user={user} className="mt-3" /></div>
+            <div className="p-6">{user.bio && <p className="mb-4 line-clamp-4 [overflow-wrap:anywhere]">{user.bio}</p>}<Interests user={user} /><p className="muted mt-4 text-sm">{user.shared.length ? `You both like ${user.shared.slice(0, 3).join(', ').toLowerCase()}.` : 'Nothing in common by name, but people with your hobbies often like theirs.'}</p></div>
+          </article>
+        </div>
+        <div className="mt-6 grid grid-cols-2 gap-3"><Button variant="outline" size="lg" icon={<X size={20} />} onClick={() => choose('left')}>Pass</Button><Button size="lg" icon={<UserPlus size={20} />} onClick={() => choose('right')}>{user.link === 'asks' ? 'Accept' : 'Connect'}</Button></div>
+        <p className="muted mt-4 text-center text-sm">{user.matchScore}% means you two are more alike than {user.matchScore} of 100 random pairs in the survey we learned from.</p>
+      </>}
+    </div>
+  );
+};
+
+const Connections = ({ requests, reload }: { requests: User[]; reload: () => void }) => {
+  const friends = useData(() => api.users.getFriends(), '', ['people']), attempt = useTry();
+  return (
+    <div className="max-w-2xl space-y-8">
+      {requests.length > 0 && <section><h2 className="mb-4 text-lg font-bold">Waiting for your answer</h2><div className="card space-y-5 p-5">{requests.map(u => <PersonRow key={u.id} user={u}><Button size="sm" variant="ghost" onClick={async () => { await attempt(() => api.users.disconnect(u.id)); reload(); }}>Decline</Button><ConnectButton user={u} onChange={() => { reload(); void friends.reload(); }} /></PersonRow>)}</div></section>}
+      <section>{friends.loading || friends.error ? <Loading error={friends.error} retry={friends.reload} rows={2} tall="h-16" /> : friends.data!.length ? <><h2 className="mb-4 text-lg font-bold">{people(friends.data!.length, 'connection')}</h2><div className="card space-y-5 p-5">{friends.data!.map(u => <PersonRow key={u.id} user={u}><MessageButton id={u.id} /></PersonRow>)}</div></> : <EmptyState icon={<UserPlus size={30} />} title="No connections yet" description="Connect with somebody and they show up here." action={<Button onClick={() => go('discover')}>Meet new people</Button>} />}</section>
+    </div>
+  );
+};
+
+const Circles = () => {
+  const { data, error, loading, reload, setData } = useData(() => api.circles.getAll()), attempt = useTry(), { refreshMe } = useApp();
+  if (loading || error) return <Loading error={error} retry={reload} />;
+  return <ul className="grid gap-4 md:grid-cols-2">{data!.map(c => <li key={c.name} className="card flex items-center gap-4 p-4"><CircleIcon name={c.name} /><a href={address('circle', c.name)} className="group min-w-0 flex-1"><span className="block font-bold text-slate-900 group-hover:underline dark:text-white">{c.name}</span><span className="muted block text-sm">{c.about}</span><span className="muted block text-sm">{people(c.members, 'member')}</span></a><Button size="sm" variant={c.joined ? 'outline' : 'primary'} onClick={async () => { const n = await attempt(() => api.circles.join(c.name)); if (n) { setData(data!.map(x => (x.name === n.name ? n : x))); void refreshMe(); } }}>{c.joined ? 'Leave' : 'Join'}</Button></li>)}</ul>;
 };
