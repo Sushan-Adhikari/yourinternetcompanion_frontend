@@ -1,16 +1,2 @@
-
-import React from 'react';
 import { BadgeCheck } from 'lucide-react';
-
-interface VerifiedBadgeProps {
-  size?: number;
-  className?: string;
-}
-
-export const VerifiedBadge: React.FC<VerifiedBadgeProps> = ({ size = 16, className = '' }) => {
-  return (
-    <div className={`inline-flex items-center justify-center text-blue-500 ${className}`} title="Verified Account">
-        <BadgeCheck size={size} fill="currentColor" className="text-white bg-blue-500 rounded-full" />
-    </div>
-  );
-};
+export const VerifiedBadge = ({ size = 16 }: { size?: number }) => <span title="Verified by the people who run this site" className="inline-flex shrink-0"><BadgeCheck size={size} className="fill-indigo-600 text-white dark:fill-indigo-400 dark:text-slate-900" role="img" aria-label="Verified" /></span>;

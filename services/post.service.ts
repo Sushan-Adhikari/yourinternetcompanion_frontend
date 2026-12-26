@@ -1,74 +1,23 @@
+import type { Me, Post, Story } from '../types';
+import { request } from './client';
 
-import { Post, Story, Comment } from '../types';
-import { MOCK_POSTS, MOCK_STORIES } from '../constants';
-import { storageService } from './storage';
-
-const SIMULATED_DELAY = 600;
-const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-
+export interface NewPost { content: string; circle: string; image?: string; poll?: { question: string; options: string[] } }
 export const postService = {
-  getFeed: async (page: number = 1): Promise<Post[]> => {
-    await delay(SIMULATED_DELAY);
-    // Spring Boot Endpoint: GET /api/v1/posts/feed?page=${page}
-    return MOCK_POSTS;
-  },
-
-  getStories: async (): Promise<Story[]> => {
-    await delay(SIMULATED_DELAY);
-    // Spring Boot Endpoint: GET /api/v1/stories
-    return MOCK_STORIES;
-  },
-
-  getByUser: async (userId: string): Promise<Post[]> => {
-      await delay(SIMULATED_DELAY);
-      // Spring Boot Endpoint: GET /api/v1/users/${userId}/posts
-      return MOCK_POSTS.filter(p => p.author.id === userId);
-  },
-
-  getByCircle: async (circleName: string): Promise<Post[]> => {
-      await delay(SIMULATED_DELAY);
-      // Spring Boot Endpoint: GET /api/v1/circles/${circleName}/posts
-      return MOCK_POSTS.filter(p => p.circle === circleName || circleName === 'General');
-  },
-
-  create: async (postData: Partial<Post>): Promise<Post> => {
-    await delay(SIMULATED_DELAY);
-    // Spring Boot Endpoint: POST /api/v1/posts
-    return {
-      ...postData,
-      id: Date.now().toString(),
-      likes: 0,
-      comments: 0,
-      commentsList: [],
-      time: 'Just now',
-      author: storageService.getUser(),
-      isPromoted: false
-    } as Post;
-  },
-
-  like: async (postId: string) => {
-    // Spring Boot Endpoint: POST /api/v1/posts/${postId}/like
-    console.log(`Liked post ${postId}`);
-  },
-
-  comment: async (postId: string, text: string): Promise<Comment> => {
-      await delay(400);
-      // Spring Boot Endpoint: POST /api/v1/posts/${postId}/comments
-      const currentUser = storageService.getUser();
-      return {
-          id: Date.now().toString(),
-          authorId: currentUser.id,
-          authorName: currentUser.name,
-          authorAvatar: currentUser.avatar,
-          text: text,
-          time: 'Just now'
-      };
-  },
-
-  vote: async (pollId: string, optionId: string): Promise<boolean> => {
-      await delay(300);
-      // Spring Boot Endpoint: POST /api/v1/polls/${pollId}/vote
-      // Body: { optionId }
-      return true;
-  }
+  getFeed: (page: number, sort: 'recent' | 'popular', only: 'all' | 'saved') => request<{ posts: Post[]; more: boolean }>('GET', `/posts/feed?page=${page}&sort=${sort}&only=${only}`),
+  getById: (id: string) => request<Post>('GET', `/posts/${id}`),
+  getByUser: (id: string) => request<Post[]>('GET', `/users/${id}/posts`),
+  getByCircle: (name: string) => request<Post[]>('GET', `/circles/${encodeURIComponent(name)}/posts`),
+  create: (p: NewPost) => request<Post>('POST', '/posts', p),
+  remove: (id: string) => request('DELETE', `/posts/${id}`),
+  like: (id: string) => request<Post>('POST', `/posts/${id}/like`),
+  comment: (id: string, text: string) => request<Post>('POST', `/posts/${id}/comments`, { text }),
+  removeComment: (id: string, comment: string) => request<Post>('DELETE', `/posts/${id}/comments/${comment}`),
+  vote: (id: string, optionId: string) => request<Post>('POST', `/polls/${id}/vote`, { optionId }),
+  save: (id: string) => request<Me>('POST', `/posts/${id}/save`),
+  hide: (id: string) => request('POST', `/posts/${id}/hide`),
+  boost: (id: string) => request<Me>('POST', `/posts/${id}/boost`),
+  getStories: () => request<Story[]>('GET', '/stories'),
+  addStory: (image: string) => request('POST', '/stories', { image }),
+  seeStory: (id: string) => request('POST', `/stories/${id}/seen`),
+  removeStory: (id: string) => request('DELETE', `/stories/${id}`),
 };

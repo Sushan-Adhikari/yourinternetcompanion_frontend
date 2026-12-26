@@ -1,75 +1,23 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
+import { picture } from '../services/client';
 
-interface AvatarProps {
-  src?: string;
-  alt: string;
-  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'full';
-  isOnline?: boolean;
-  className?: string;
-  onClick?: (e: React.MouseEvent) => void;
-}
+const SIZES = { sm: 'h-9 w-9 text-xs', md: 'h-11 w-11 text-sm', lg: 'h-14 w-14 text-base', xl: 'h-28 w-28 text-3xl', '2xl': 'h-36 w-36 text-4xl', full: 'h-full w-full text-5xl' };
+const COLORS = ['bg-indigo-600 text-white', 'bg-honey-300 text-honey-900', 'bg-emerald-700 text-white', 'bg-rose-700 text-white', 'bg-sky-700 text-white', 'bg-indigo-200 text-indigo-900', 'bg-slate-700 text-white', 'bg-orange-200 text-orange-900'];
+const colorOf = (s: string) => COLORS[[...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % COLORS.length];
 
-export const Avatar: React.FC<AvatarProps> = ({ 
-  src, 
-  alt, 
-  size = 'md', 
-  isOnline, 
-  className = '',
-  onClick 
-}) => {
-  const [error, setError] = useState(false);
-
-  const sizeClasses = {
-    xs: 'w-6 h-6 text-xs',
-    sm: 'w-8 h-8 text-xs',
-    md: 'w-10 h-10 text-sm',
-    lg: 'w-12 h-12 text-base',
-    xl: 'w-24 h-24 text-xl',
-    '2xl': 'w-32 h-32 text-3xl',
-    'full': 'w-full h-full text-base',
-  };
-
-  const statusSizeClasses = {
-    xs: 'w-1.5 h-1.5',
-    sm: 'w-2 h-2',
-    md: 'w-2.5 h-2.5',
-    lg: 'w-3 h-3',
-    xl: 'w-5 h-5',
-    '2xl': 'w-6 h-6',
-    'full': 'w-3 h-3',
-  };
-
-  const getInitials = (name: string) => {
-    return name
-      .split(' ')
-      .map(part => part[0])
-      .join('')
-      .toUpperCase()
-      .slice(0, 2);
-  };
-
+interface AvatarProps { person: { name: string; avatar: string }; size?: keyof typeof SIZES; isOnline?: boolean; className?: string }
+export const Avatar = ({ person, size = 'md', isOnline, className = '' }: AvatarProps) => {
+  const src = picture(person.avatar), [broken, setBroken] = useState('');
   return (
-    <div 
-      className={`relative inline-block shrink-0 ${className} ${onClick ? 'cursor-pointer hover:opacity-90 transition-opacity' : ''}`} 
-      onClick={onClick}
-    >
-      <div className={`${sizeClasses[size]} rounded-full overflow-hidden bg-indigo-100 dark:bg-indigo-900/50 flex items-center justify-center border border-slate-100 dark:border-slate-700 shadow-sm`}>
-        {src && !error ? (
-          <img 
-            src={src} 
-            alt={alt} 
-            className="w-full h-full object-cover"
-            onError={() => setError(true)}
-          />
-        ) : (
-          <span className="font-bold text-indigo-600 dark:text-indigo-400 select-none">
-            {getInitials(alt)}
-          </span>
-        )}
-      </div>
-      {isOnline && (
-        <span className={`absolute bottom-0 right-0 rounded-full bg-green-500 border-2 border-white dark:border-slate-900 ${statusSizeClasses[size]}`}></span>
-      )}
-    </div>
+    <span className={`relative inline-block shrink-0 ${className}`}>
+      <span aria-hidden="true" className={`hex flex items-center justify-center overflow-hidden font-bold ${SIZES[size]} ${colorOf(person.name)}`}>
+        {src && broken !== src ? <img src={src} alt="" className="h-full w-full object-cover" onError={() => setBroken(src)} /> : person.name.split(/\s+/).map(w => [...w][0]).join('').slice(0, 2).toUpperCase()}
+      </span>
+      {isOnline && <span title="Online now" className={`absolute rounded-full border-2 border-white bg-emerald-500 dark:border-slate-900 ${size === 'xl' || size === '2xl' ? 'bottom-3 right-3 h-6 w-6' : 'bottom-0 right-0 h-3.5 w-3.5'}`}><span className="sr-only">Online now</span></span>}
+    </span>
   );
 };
+export const PersonName = ({ person, className = '' }: { person: { name: string; isVerified: boolean; isSample: boolean }; className?: string }) => <span className={`inline-flex min-w-0 items-center gap-1.5 ${className}`}><span className="truncate">{person.name}</span>{person.isVerified && <VerifiedMark />}{person.isSample && <Sample />}</span>;
+import { VerifiedBadge } from './VerifiedBadge';
+const VerifiedMark = () => <VerifiedBadge size={16} />;
+export const Sample = () => <span title="An invented profile, so you have somebody to try the site with" className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium leading-none text-slate-500 dark:bg-slate-800 dark:text-slate-400">Sample</span>;

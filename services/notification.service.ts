@@ -1,18 +1,7 @@
-
-import { Notification } from '../types';
-import { MOCK_NOTIFICATIONS } from '../constants';
-
-const SIMULATED_DELAY = 600;
-const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+import type { Note } from '../types';
+import { request } from './client';
 
 export const notificationService = {
-    getAll: async (): Promise<Notification[]> => {
-        await delay(SIMULATED_DELAY);
-        // Spring Boot Endpoint: GET /api/v1/notifications
-        return MOCK_NOTIFICATIONS;
-    },
-    
-    markAllRead: async () => {
-        // Spring Boot Endpoint: PUT /api/v1/notifications/read-all
-    }
+  getAll: () => request<Note[]>('GET', '/notifications'),
+  markAllRead: () => request('PUT', '/notifications/read-all'),
 };

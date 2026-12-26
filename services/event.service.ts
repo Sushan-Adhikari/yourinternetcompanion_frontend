@@ -1,30 +1,10 @@
+import type { Event } from '../types';
+import { request } from './client';
 
-import { Event } from '../types';
-import { MOCK_EVENTS } from '../constants';
-
-const SIMULATED_DELAY = 600;
-const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-
+export interface NewEvent { title: string; start: number; location: string; category: string; description: string; image?: string }
 export const eventService = {
-    getAll: async (): Promise<Event[]> => {
-        await delay(SIMULATED_DELAY);
-        // Spring Boot Endpoint: GET /api/v1/events
-        return MOCK_EVENTS;
-    },
-
-    join: async (eventId: string): Promise<boolean> => {
-        await delay(300);
-        // Spring Boot Endpoint: POST /api/v1/events/${eventId}/join
-        return true;
-    },
-
-    create: async (eventData: Partial<Event>): Promise<Event> => {
-        await delay(SIMULATED_DELAY);
-        // Spring Boot Endpoint: POST /api/v1/events
-        return {
-            ...eventData,
-            id: Date.now().toString(),
-            attendees: 1
-        } as Event;
-    }
+  getAll: () => request<Event[]>('GET', '/events'),
+  join: (id: string) => request<Event>('POST', `/events/${id}/join`),
+  create: (e: NewEvent) => request<Event>('POST', '/events', e),
+  cancel: (id: string) => request('DELETE', `/events/${id}`),
 };

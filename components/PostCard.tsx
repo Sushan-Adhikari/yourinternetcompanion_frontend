@@ -1,433 +1,120 @@
-
-import React, { useState, memo } from 'react';
-import { Post, Comment, User } from '../types';
-import { Heart, MessageSquare, Share2, MoreHorizontal, Send, Flag, EyeOff, UserMinus, Copy, Check, Bookmark, Coins, Zap } from 'lucide-react';
-import { UserProfileModal } from './UserProfileModal';
-import { Avatar } from './Avatar';
-import { VerifiedBadge } from './VerifiedBadge';
+import { Bookmark, Coins, EyeOff, Flag, Heart, Link2, MessageSquare, MoreHorizontal, Send, Trash2, UserMinus, X, Zap } from 'lucide-react';
+import { memo, useEffect, useRef, useState, type FormEvent } from 'react';
+import { address, useApp, useTry } from '../lib/app';
+import { ago, people } from '../lib/format';
+import { ping } from '../lib/sound';
 import { api } from '../services/api';
+import { picture } from '../services/client';
+import type { Post } from '../types';
+import { Avatar, PersonName } from './Avatar';
+import { Confirm } from './Modal';
 
-interface PostCardProps {
-  post: Post;
-  currentUser?: User;
-  onCircleClick?: (circle: string) => void;
-  onAwardXP?: (amount: number, reason: string) => void;
-  onReport?: (id: string) => void;
-  onMessageUser?: (userId: string) => void;
-  isBookmarked?: boolean;
-  onToggleBookmark?: (postId: string) => void;
-  onBoost?: (postId: string) => void;
-  onTip?: (amount: number, creatorId: string) => void;
-}
+interface PostCardProps { post: Post; onChange: (post: Post) => void; onGone: (id: string) => void; open?: boolean }
+const ACTION = 'flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-semibold transition-colors hover:bg-slate-100 dark:hover:bg-slate-800';
+const ITEM = 'flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-700';
 
-const PostCardComponent: React.FC<PostCardProps> = ({ 
-  post, 
-  currentUser, 
-  onCircleClick, 
-  onAwardXP, 
-  onReport, 
-  onMessageUser,
-  isBookmarked,
-  onToggleBookmark,
-  onBoost,
-  onTip
-}) => {
-  const [liked, setLiked] = useState(false);
-  const [likeCount, setLikeCount] = useState(post.likes);
-  const [showComments, setShowComments] = useState(false);
-  const [commentText, setCommentText] = useState('');
-  const [comments, setComments] = useState<Comment[]>(post.commentsList);
-  const [showMenu, setShowMenu] = useState(false);
-  const [showShareToast, setShowShareToast] = useState(false);
-  const [showUserProfile, setShowUserProfile] = useState(false);
-  const [isConnectSent, setIsConnectSent] = useState(false);
-  const [showTipMenu, setShowTipMenu] = useState(false);
-  const [isSubmittingComment, setIsSubmittingComment] = useState(false);
+/** Links and hashtags in a post. The text is never put in the page as HTML. */
+const Words = ({ text }: { text: string }) => <>{text.split(/(https?:\/\/[^\s]+|#[\p{L}\p{N}_]{2,30})/gu).map((t, i) => /^https?:\/\//.test(t) ? <a key={i} href={t} target="_blank" rel="noopener noreferrer nofollow" className="link break-all">{t.replace(/^https?:\/\//, '')}</a> : /^#/.test(t) ? <span key={i} className="font-medium text-indigo-600 dark:text-indigo-300">{t}</span> : t)}</>;
 
-  // Poll State
-  const [pollData, setPollData] = useState(post.poll);
-  const [hasVoted, setHasVoted] = useState(false);
+export const PostCard = memo(({ post, onChange, onGone, open = false }: PostCardProps) => {
+  const { me, setMe, refreshMe, toast, report, openCoins } = useApp(), attempt = useTry();
+  const [showComments, setShowComments] = useState(open), [text, setText] = useState(''), [menu, setMenu] = useState<'more' | 'gift' | null>(null), [confirm, setConfirm] = useState<'delete' | 'block' | null>(null), [busy, setBusy] = useState(false);
+  const box = useRef<HTMLDivElement>(null), mine = post.author.id === me.id, saved = me.savedPostIds.includes(post.id), poll = post.poll;
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === 'Escape' : !box.current?.contains(e.target as Node)) setMenu(null); };
+    addEventListener('pointerdown', close); addEventListener('keydown', close);
+    return () => { removeEventListener('pointerdown', close); removeEventListener('keydown', close); };
+  }, [menu]);
 
-  const playLikeSound = () => {
-      try {
-        const audio = new Audio("https://assets.mixkit.co/active_storage/sfx/2571/2571-preview.mp3");
-        audio.volume = 0.2;
-        audio.play().catch(() => {
-            // Auto-play restrictions or network error, ignore safely
-        });
-      } catch (e) {
-          // Ignore audio errors
-      }
-  };
-
-  const handleLike = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    playLikeSound();
-
-    if (liked) {
-      setLikeCount(prev => prev - 1);
-    } else {
-      setLikeCount(prev => prev + 1);
-      onAwardXP?.(2, "Liked a post");
-    }
-    setLiked(!liked);
-    api.posts.like(post.id);
-  };
-
-  const handlePostComment = async () => {
-    if (!commentText.trim() || isSubmittingComment) return;
-    
-    setIsSubmittingComment(true);
-    try {
-        const newComment = await api.posts.comment(post.id, commentText);
-        setComments([...comments, newComment]);
-        setCommentText('');
-        onAwardXP?.(5, "Commented on post");
-    } catch (e) {
-        console.error("Failed to post comment");
-    } finally {
-        setIsSubmittingComment(false);
-    }
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
-        e.preventDefault(); // Prevent form submission
-        e.stopPropagation();
-        handlePostComment();
-    }
-  };
-
-  const handleShare = (e: React.MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      navigator.clipboard.writeText(`https://yourinternetcompanion.app/post/${post.id}`);
-      setShowShareToast(true);
-      setTimeout(() => setShowShareToast(false), 2000);
-      onAwardXP?.(10, "Shared a post");
-  };
-
-  const handleMenuAction = (e: React.MouseEvent, action: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (action === 'report') {
-        onReport?.(post.id);
-    } else if (action === 'boost') {
-        onBoost?.(post.id);
-    }
-    setShowMenu(false);
-  };
-
-  const handleConnect = () => {
-      setIsConnectSent(true);
-      setShowUserProfile(false);
-      setShowShareToast(true); 
-  };
-
-  const handleVote = async (e: React.MouseEvent<HTMLDivElement, MouseEvent>, optionId: string) => {
-      e.stopPropagation();
-      e.preventDefault();
-      
-      if (hasVoted || !pollData) return;
-      
-      // Optimistic Update
-      const updatedOptions = pollData.options.map(opt => 
-          opt.id === optionId ? { ...opt, votes: opt.votes + 1 } : opt
-      );
-      setPollData({ ...pollData, options: updatedOptions, totalVotes: pollData.totalVotes + 1 });
-      setHasVoted(true);
-      onAwardXP?.(5, "Voted in Poll");
-
-      // API Call
-      try {
-          await api.posts.vote(pollData.id, optionId);
-      } catch (e) {
-          console.error("Failed to vote");
-      }
-  };
-
-  const handleTip = (e: React.MouseEvent, amount: number) => {
-      e.preventDefault();
-      e.stopPropagation();
-      onTip?.(amount, post.author.id);
-      setShowTipMenu(false);
-  };
-
-  const handleToggleComments = (e: React.MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      setShowComments(!showComments);
-  };
-
-  const handleToggleMenu = (e: React.MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      setShowMenu(!showMenu);
-  };
-
-  const handleToggleTipMenu = (e: React.MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      setShowTipMenu(!showTipMenu);
-  };
-
-  const handleBookmarkClick = (e: React.MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      onToggleBookmark?.(post.id);
-  };
-
-  const isOwnPost = currentUser?.id === post.author.id;
+  const change = async (job: () => Promise<Post>) => { const p = await attempt(job); if (p) { onChange(p); void refreshMe(); } return p; };
+  const like = () => { if (!post.liked && me.settings.sound) ping(); void change(() => api.posts.like(post.id)); };
+  const comment = async (e: FormEvent) => { e.preventDefault(); if (!text.trim() || busy) return; setBusy(true); if (await change(() => api.posts.comment(post.id, text))) setText(''); setBusy(false); };
+  const copy = async () => { setMenu(null); try { await navigator.clipboard.writeText(new URL(address('post', post.id), location.href).href); toast('Link copied.', 'success'); } catch { toast('The link could not be copied.', 'error'); } };
+  const boost = async () => { setMenu(null); if (me.coins < 50) { toast('Boosting costs 50 coins.'); openCoins(); return; } const m = await attempt(() => api.posts.boost(post.id), 'Your post stays at the top for a day.'); if (m) { setMe(m); onChange({ ...post, isBoosted: true }); } };
+  const gift = async (n: number) => { setMenu(null); if (me.coins < n) { toast(`You have ${me.coins} coins.`); openCoins(); return; } const m = await attempt(() => api.users.gift(post.author.id, n), `You gave ${n} coins to ${post.author.name}.`); if (m) setMe(m); };
 
   return (
-    <div className={`bg-white dark:bg-slate-900 rounded-3xl p-5 md:p-6 shadow-sm border ${post.isPromoted ? 'border-amber-300 dark:border-amber-700 shadow-amber-100 dark:shadow-none' : 'border-slate-100 dark:border-slate-800'} animate-in fade-in duration-500 relative`}>
-      
-      {/* User Profile Modal */}
-      <UserProfileModal 
-        user={post.author} 
-        isOpen={showUserProfile} 
-        onClose={() => setShowUserProfile(false)} 
-        onMessage={(userId) => { setShowUserProfile(false); onMessageUser?.(userId); }}
-        onConnect={!isConnectSent ? handleConnect : undefined}
-      />
+    <article className={`card p-5 ${post.isBoosted ? 'border-honey-400 dark:border-honey-600' : ''}`} aria-label={`Post by ${post.author.name}`}>
+      <header className="mb-3 flex items-start gap-3">
+        <a href={address('user', post.author.id)} tabIndex={-1} aria-hidden="true"><Avatar person={post.author} size="md" /></a>
+        <div className="min-w-0 flex-1">
+          <a href={address('user', post.author.id)} className="font-bold text-slate-900 hover:underline dark:text-white"><PersonName person={post.author} className="max-w-full" /></a>
+          <p className="muted text-sm"><a href={address('post', post.id)} className="hover:underline">{ago(post.at)}</a> in <a href={address('circle', post.circle)} className="link">{post.circle}</a>{post.isBoosted && <span className="ml-2 font-semibold text-honey-600 dark:text-honey-300">Boosted</span>}</p>
+        </div>
+        <div className="relative" ref={menu === 'more' ? box : null}>
+          <button type="button" aria-label="More" aria-expanded={menu === 'more'} onClick={() => setMenu(menu === 'more' ? null : 'more')} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><MoreHorizontal size={20} /></button>
+          {menu === 'more' && (
+            <div className="absolute right-0 top-full z-20 mt-1 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:border-slate-700 dark:bg-slate-800">
+              <button type="button" className={ITEM} onClick={copy}><Link2 size={17} />Copy link</button>
+              {mine ? <>
+                {!post.isBoosted && <button type="button" className={ITEM} onClick={boost}><Zap size={17} />Boost for 50 coins</button>}
+                <button type="button" className={`${ITEM} text-red-600 dark:text-red-400`} onClick={() => { setMenu(null); setConfirm('delete'); }}><Trash2 size={17} />Delete</button>
+              </> : <>
+                <button type="button" className={ITEM} onClick={async () => { setMenu(null); if (await attempt(() => api.posts.hide(post.id), 'You will not see this post again.')) onGone(post.id); }}><EyeOff size={17} />Hide this post</button>
+                <button type="button" className={ITEM} onClick={() => { setMenu(null); setConfirm('block'); }}><UserMinus size={17} />Block {post.author.name}</button>
+                <button type="button" className={`${ITEM} text-red-600 dark:text-red-400`} onClick={() => { setMenu(null); report('post', post.id); }}><Flag size={17} />Report</button>
+              </>}
+            </div>
+          )}
+        </div>
+      </header>
 
-      {/* Share Toast */}
-      {showShareToast && (
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-slate-800 text-white px-4 py-2 rounded-full text-sm font-medium z-20 flex items-center gap-2 animate-in fade-in zoom-in duration-200 shadow-lg">
-              <Check size={16} /> {isConnectSent ? "Request Sent!" : "Link Copied!"}
+      {post.content && <p className="mb-4 whitespace-pre-wrap leading-relaxed [overflow-wrap:anywhere]"><Words text={post.content} /></p>}
+      {post.image && <img src={picture(post.image)} alt={`Picture shared by ${post.author.name}`} loading="lazy" className="mb-4 max-h-[420px] w-full rounded-xl object-cover" />}
+      {poll && (
+        <fieldset className="mb-4">
+          <legend className="mb-2.5 font-bold text-slate-900 dark:text-white">{poll.question}</legend>
+          <div className="space-y-2">
+            {poll.options.map(o => {
+              const share = poll.totalVotes ? Math.round((o.votes / poll.totalVotes) * 100) : 0, chosen = poll.myVote === o.id;
+              return poll.myVote === null
+                ? <button key={o.id} type="button" onClick={() => change(() => api.posts.vote(poll.id, o.id))} className="block w-full rounded-xl border border-slate-300 px-4 py-2.5 text-left font-medium hover:border-indigo-500 hover:text-indigo-700 dark:border-slate-700 dark:hover:text-indigo-200">{o.text}</button>
+                : <div key={o.id} className="relative flex justify-between overflow-hidden rounded-xl bg-slate-100 px-4 py-2.5 dark:bg-slate-800"><span className={`absolute inset-y-0 left-0 transition-[width] duration-500 ${chosen ? 'bg-indigo-200 dark:bg-indigo-800' : 'bg-slate-200 dark:bg-slate-700'}`} style={{ width: `${share}%` }} /><span className={`relative ${chosen ? 'font-bold' : 'font-medium'}`}>{o.text}{chosen && <span className="sr-only"> (your answer)</span>}</span><span className="relative font-bold">{share}%</span></div>;
+            })}
           </div>
+          <p className="muted mt-2 text-sm">{people(poll.totalVotes, 'vote')}</p>
+        </fieldset>
       )}
 
-      {/* Header */}
-      <div className="flex justify-between items-start mb-4 relative">
-        <div className="flex items-center gap-3">
-          <Avatar 
-            src={post.author.avatar} 
-            alt={post.author.name} 
-            size="lg"
-            onClick={(e) => { e.stopPropagation(); setShowUserProfile(true); }}
-            className="cursor-pointer"
-          />
-          <div>
-            <div className="flex items-center gap-1">
-                <h4 
-                    onClick={(e) => { e.stopPropagation(); setShowUserProfile(true); }}
-                    className="font-bold text-slate-900 dark:text-white text-sm md:text-base cursor-pointer hover:underline"
-                >
-                    {post.author.name}
-                </h4>
-                {post.author.isVerified && <VerifiedBadge size={14} />}
-                {post.isPromoted && <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">Promoted</span>}
-            </div>
-            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span>{post.time}</span>
-              <span>•</span>
-              <span 
-                onClick={(e) => { e.stopPropagation(); onCircleClick?.(post.circle); }}
-                className="text-indigo-600 dark:text-indigo-400 font-medium cursor-pointer hover:underline"
-              >
-                {post.circle}
-              </span>
-            </div>
+      <footer className="-mx-2.5 -mb-2 flex items-center">
+        <button type="button" aria-pressed={post.liked} aria-label={`Like, ${people(post.likes, 'like')}`} onClick={like} className={`${ACTION} ${post.liked ? 'text-rose-600 dark:text-rose-400' : ''}`}><Heart size={20} fill={post.liked ? 'currentColor' : 'none'} />{post.likes}</button>
+        <button type="button" aria-expanded={showComments} aria-label={people(post.comments.length, 'comment')} onClick={() => setShowComments(!showComments)} className={ACTION}><MessageSquare size={20} />{post.comments.length}</button>
+        {!mine && !post.author.isSample && post.author.id && (
+          <div className="relative" ref={menu === 'gift' ? box : null}>
+            <button type="button" aria-expanded={menu === 'gift'} onClick={() => setMenu(menu === 'gift' ? null : 'gift')} className={ACTION}><Coins size={20} />Give coins</button>
+            {menu === 'gift' && <div className="absolute bottom-full left-0 z-20 mb-1 flex gap-1.5 rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-800">{[10, 50, 100].map(n => <button key={n} type="button" aria-label={`Give ${n} coins`} onClick={() => gift(n)} className="rounded-lg bg-honey-100 px-3 py-1.5 text-sm font-bold text-honey-700 hover:bg-honey-200 dark:bg-honey-900 dark:text-honey-200">{n}</button>)}</div>}
           </div>
-        </div>
-        <div className="relative">
-            <button 
-                type="button"
-                onClick={handleToggleMenu}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            >
-                <MoreHorizontal size={20} />
-            </button>
-            {/* Context Menu */}
-            {showMenu && (
-                <div className="absolute right-0 top-full mt-2 w-48 bg-white dark:bg-slate-800 rounded-xl shadow-xl border border-slate-100 dark:border-slate-700 z-10 overflow-hidden animate-in fade-in zoom-in duration-100 origin-top-right">
-                    {isOwnPost && !post.isPromoted && (
-                         <button type="button" onClick={(e) => handleMenuAction(e, 'boost')} className="w-full text-left px-4 py-3 text-sm text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20 flex items-center gap-2 font-medium">
-                            <Zap size={16} /> Boost Post (50 Coins)
-                        </button>
-                    )}
-                    <button type="button" onClick={(e) => handleMenuAction(e, 'hide')} className="w-full text-left px-4 py-3 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2">
-                        <EyeOff size={16} /> Not interested
-                    </button>
-                    <button type="button" onClick={(e) => handleMenuAction(e, 'unfollow')} className="w-full text-left px-4 py-3 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2">
-                        <UserMinus size={16} /> Unfollow Author
-                    </button>
-                    <button type="button" onClick={handleShare} className="w-full text-left px-4 py-3 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2">
-                        <Copy size={16} /> Copy Link
-                    </button>
-                    <div className="h-px bg-slate-100 dark:bg-slate-700 mx-2"></div>
-                    <button type="button" onClick={(e) => handleMenuAction(e, 'report')} className="w-full text-left px-4 py-3 text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 flex items-center gap-2">
-                        <Flag size={16} /> Report Post
-                    </button>
-                </div>
-            )}
-            {/* Backdrop for menu */}
-            {showMenu && <div className="fixed inset-0 z-0" onClick={() => setShowMenu(false)}></div>}
-        </div>
-      </div>
-
-      <p className="text-slate-700 dark:text-slate-300 text-sm md:text-base leading-relaxed mb-4">
-        {post.content}
-      </p>
-
-      {/* Poll Rendering */}
-      {pollData && (
-          <div className="mb-4 bg-slate-50 dark:bg-slate-800 p-4 rounded-2xl border border-slate-100 dark:border-slate-700">
-              <h5 className="font-bold text-slate-900 dark:text-white mb-3 text-sm">{pollData.question}</h5>
-              <div className="space-y-2">
-                  {pollData.options.map(option => {
-                      const percentage = pollData.totalVotes > 0 ? Math.round((option.votes / pollData.totalVotes) * 100) : 0;
-                      return (
-                          <div 
-                            key={option.id}
-                            onClick={(e) => handleVote(e, option.id)} 
-                            className={`relative h-10 rounded-xl overflow-hidden cursor-pointer border transition-colors ${hasVoted ? 'border-transparent bg-slate-200 dark:bg-slate-700' : 'border-indigo-100 bg-white hover:border-indigo-300 dark:bg-slate-900 dark:border-slate-600'}`}
-                          >
-                              {/* Progress Bar */}
-                              {hasVoted && (
-                                  <div 
-                                    className="absolute inset-y-0 left-0 bg-indigo-200 dark:bg-indigo-900/50 transition-all duration-500"
-                                    style={{ width: `${percentage}%` }}
-                                  ></div>
-                              )}
-                              <div className="absolute inset-0 flex items-center justify-between px-4 z-10">
-                                  <span className={`text-sm font-medium ${hasVoted ? 'text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-300'}`}>{option.text}</span>
-                                  {hasVoted && <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">{percentage}%</span>}
-                              </div>
-                          </div>
-                      );
-                  })}
-              </div>
-              <p className="text-xs text-slate-500 mt-2">{pollData.totalVotes} votes • {hasVoted ? "You voted" : "Tap to vote"}</p>
-          </div>
-      )}
-
-      {post.image && (
-        <div className="mb-4 rounded-2xl overflow-hidden border border-slate-100 dark:border-slate-800">
-          <img src={post.image} alt="Post content" className="w-full h-full object-cover max-h-[400px]" />
-        </div>
-      )}
-
-      <div className="flex items-center gap-4 md:gap-6 pt-2 border-t border-slate-50 dark:border-slate-800">
-        <button 
-          type="button"
-          onClick={handleLike}
-          className={`flex items-center gap-2 text-sm font-medium transition-all active:scale-90 ${liked ? 'text-pink-600' : 'text-slate-500 dark:text-slate-400 hover:text-pink-500'}`}
-        >
-          <Heart size={20} fill={liked ? "currentColor" : "none"} className={liked ? "animate-in zoom-in duration-200" : ""} />
-          <span>{likeCount}</span>
-        </button>
-        
-        <button 
-            type="button"
-            onClick={handleToggleComments}
-            className={`flex items-center gap-2 text-sm font-medium transition-colors ${showComments ? 'text-indigo-600' : 'text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400'}`}
-        >
-          <MessageSquare size={20} />
-          <span>{comments.length}</span>
-        </button>
-
-        {!isOwnPost && (
-            <div className="relative">
-                <button 
-                    type="button"
-                    onClick={handleToggleTipMenu}
-                    className="flex items-center gap-2 text-sm font-medium text-slate-500 dark:text-slate-400 hover:text-amber-500 transition-colors"
-                >
-                    <Coins size={20} />
-                    <span className="hidden md:inline">Gift</span>
-                </button>
-                {showTipMenu && (
-                    <>
-                        <div className="fixed inset-0 z-0" onClick={() => setShowTipMenu(false)}></div>
-                        <div className="absolute left-0 bottom-full mb-2 bg-white dark:bg-slate-800 shadow-xl rounded-xl p-2 flex gap-2 border border-slate-100 dark:border-slate-700 z-10 animate-in slide-in-from-bottom-2 fade-in">
-                            {[10, 50, 100].map(amount => (
-                                <button 
-                                    key={amount} 
-                                    type="button"
-                                    onClick={(e) => handleTip(e, amount)}
-                                    className="px-3 py-1 bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 rounded-lg text-xs font-bold hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors"
-                                >
-                                    {amount}
-                                </button>
-                            ))}
-                        </div>
-                    </>
-                )}
-            </div>
         )}
+        <button type="button" aria-pressed={saved} aria-label={saved ? 'Saved' : 'Save'} title={saved ? 'Saved' : 'Save'} onClick={async () => { const m = await attempt(() => api.posts.save(post.id)); if (m) setMe(m); }} className={`${ACTION} ml-auto ${saved ? 'text-indigo-600 dark:text-indigo-300' : ''}`}><Bookmark size={20} fill={saved ? 'currentColor' : 'none'} /></button>
+      </footer>
 
-        {onToggleBookmark && (
-          <button 
-            type="button"
-            onClick={handleBookmarkClick}
-            className={`flex items-center gap-2 text-sm font-medium transition-colors ml-auto ${isBookmarked ? 'text-indigo-600' : 'text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400'}`}
-          >
-            <Bookmark size={20} fill={isBookmarked ? "currentColor" : "none"} />
-          </button>
-        )}
-
-        <button 
-            type="button"
-            onClick={handleShare}
-            className="flex items-center gap-2 text-sm font-medium text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
-        >
-          <Share2 size={20} />
-        </button>
-      </div>
-
-      {/* Comments Section */}
       {showComments && (
-          <div className="mt-4 pt-4 border-t border-slate-50 dark:border-slate-800 space-y-4 animate-in slide-in-from-top-2">
-              <div className="max-h-60 overflow-y-auto space-y-4 scrollbar-thin scrollbar-thumb-slate-200 dark:scrollbar-thumb-slate-700 pr-2">
-                  {comments.length === 0 ? (
-                      <p className="text-center text-sm text-slate-400 py-2">No comments yet. Be the first!</p>
-                  ) : (
-                      comments.map(comment => (
-                          <div key={comment.id} className="flex gap-3">
-                              <Avatar src={comment.authorAvatar} alt={comment.authorName} size="sm" />
-                              <div className="flex-1 bg-slate-50 dark:bg-slate-800/50 rounded-2xl rounded-tl-none p-3">
-                                  <div className="flex justify-between items-baseline mb-1">
-                                      <span className="font-bold text-xs text-slate-900 dark:text-white">{comment.authorName}</span>
-                                      <span className="text-[10px] text-slate-400">{comment.time}</span>
-                                  </div>
-                                  <p className="text-sm text-slate-600 dark:text-slate-300">{comment.text}</p>
-                              </div>
-                          </div>
-                      ))
-                  )}
-              </div>
-
-              {/* Comment Input */}
-              <div className="flex items-center gap-3 pt-2">
-                   <Avatar src={currentUser?.avatar} alt={currentUser?.name || "Me"} size="sm" />
-                   <div className="flex-1 relative">
-                       <input 
-                            type="text" 
-                            value={commentText}
-                            onChange={(e) => setCommentText(e.target.value)}
-                            onKeyDown={handleKeyDown}
-                            placeholder="Write a comment..."
-                            disabled={isSubmittingComment}
-                            className="w-full bg-slate-100 dark:bg-slate-800 rounded-full py-2 pl-4 pr-10 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900 outline-none transition-all placeholder-slate-400 disabled:opacity-50"
-                        />
-                        <button 
-                            type="button"
-                            onClick={handlePostComment}
-                            disabled={!commentText.trim() || isSubmittingComment}
-                            className="absolute right-1 top-1 p-1.5 bg-indigo-600 text-white rounded-full hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                        >
-                            <Send size={14} />
-                        </button>
-                   </div>
-              </div>
-          </div>
+        <div className="mt-4 space-y-4 border-t border-slate-200 pt-4 dark:border-slate-800">
+          {!post.comments.length && <p className="muted text-sm">No comments yet.</p>}
+          {post.comments.map(c => (
+            <div key={c.id} className="group flex gap-3">
+              <Avatar person={c.author} size="sm" />
+              <div className="min-w-0 flex-1"><p className="flex items-baseline gap-2 text-sm"><a href={address('user', c.author.id)} className="font-bold text-slate-900 hover:underline dark:text-white">{c.author.name}</a><span className="muted text-xs">{ago(c.at)}</span></p><p className="[overflow-wrap:anywhere]">{c.text}</p></div>
+              {(c.author.id === me.id || mine) && <button type="button" aria-label="Delete comment" onClick={() => change(() => api.posts.removeComment(post.id, c.id))} className="self-start rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-red-600 dark:hover:bg-slate-800"><X size={16} /></button>}
+            </div>
+          ))}
+          <form onSubmit={comment} className="flex items-center gap-2">
+            <input aria-label="Write a comment" placeholder="Write a comment" maxLength={300} value={text} onChange={e => setText(e.target.value)} className="field py-2" />
+            <button type="submit" aria-label="Send comment" disabled={!text.trim() || busy} className="rounded-xl bg-indigo-600 p-2.5 text-white hover:bg-indigo-700 disabled:opacity-40"><Send size={18} /></button>
+          </form>
+        </div>
       )}
-    </div>
+      {confirm === 'delete' && <Confirm title="Delete this post?" text="The post and its comments will be removed for everybody." action="Delete" onClose={() => setConfirm(null)} onConfirm={async () => { setConfirm(null); if (await attempt(() => api.posts.remove(post.id), 'Post deleted.')) onGone(post.id); }} />}
+      {confirm === 'block' && <Confirm title={`Block ${post.author.name}?`} text="You will not see each other’s posts or messages. You can undo this in Settings." action="Block" onClose={() => setConfirm(null)} onConfirm={async () => { setConfirm(null); if (await attempt(() => api.users.block(post.author.id), `${post.author.name} is blocked.`)) onGone(post.id); }} />}
+    </article>
   );
-};
+});
 
-export const PostCard = memo(PostCardComponent);
+/** A list of posts that keeps itself up to date after likes, comments and deletions. */
+export const PostList = ({ posts, onChange }: { posts: Post[]; onChange: (posts: Post[]) => void }) => {
+  const latest = useRef(posts); latest.current = posts;
+  const [handlers] = useState(() => ({ fn: onChange, change: (p: Post) => handlers.fn(latest.current.map(x => (x.id === p.id ? p : x))), gone: (id: string) => handlers.fn(latest.current.filter(x => x.id !== id)) }));
+  handlers.fn = onChange;
+  return <div className="space-y-5">{posts.map(p => <PostCard key={p.id} post={p} onChange={handlers.change} onGone={handlers.gone} />)}</div>;
+};

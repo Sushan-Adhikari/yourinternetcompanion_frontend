@@ -1,8 +1,0 @@
-{
-  "name": "YourInternetCompanion",
-  "description": "Your ultimate social companion for finding tribes, hobbies, and meaningful connections.",
-  "requestFramePermissions": [
-    "camera",
-    "microphone"
-  ]
-}

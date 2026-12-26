@@ -1,62 +1,31 @@
+import { stretch } from 'yourinternetcompanion-backend';
+import type { Me } from '../types';
+import { isLocal, request, setSession } from './client';
 
-import { User } from '../types';
-import { CURRENT_USER } from '../constants';
-import { storageService } from './storage';
-
-const SIMULATED_DELAY = 600;
-const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+interface Begun { token: string; user: Me; recoveryCode?: string }
+// The password is turned into a key here, so the server never sees it.
+const checked = (password: string) => { if (password.length < 8) throw Object.assign(new Error('Use at least 8 characters.'), { field: 'password' }); return password; };
 
 export const authService = {
-  login: async (email: string, password: string): Promise<User> => {
-    await delay(SIMULATED_DELAY);
-    // Spring Boot Endpoint: POST /api/v1/auth/login
-    // Body: { email, password }
-    // Response: User object + JWT Token (handled by HttpOnly cookie or response header)
-    const user = storageService.getUser();
-    return user || CURRENT_USER;
+  login: async (username: string, password: string, remember: boolean) => {
+    const r = await request<Begun>('POST', '/auth/login', { username, key: await stretch(password, username) });
+    setSession(r.token, remember); return r.user;
   },
-  
-  register: async (data: Partial<User>): Promise<User> => {
-    await delay(SIMULATED_DELAY);
-    // Spring Boot Endpoint: POST /api/v1/auth/register
-    // Body: { ...data }
-    const newUser = { ...CURRENT_USER, ...data, id: Date.now().toString(), joinedDate: 'Just now' };
-    storageService.saveUser(newUser);
-    return newUser;
+  register: async (name: string, username: string, password: string, remember: boolean) => {
+    const r = await request<Begun>('POST', '/auth/register', { name, username, key: await stretch(checked(password), username) });
+    setSession(r.token, remember); return { user: r.user, recoveryCode: r.recoveryCode! };
   },
-  
-  logout: async () => {
-    await delay(300);
-    // Spring Boot Endpoint: POST /api/v1/auth/logout
-    storageService.clearUser();
+  resetPassword: async (username: string, code: string, password: string) => {
+    const r = await request<Begun>('POST', '/auth/reset-password', { username, code, key: await stretch(checked(password), username) });
+    setSession(r.token); return r.user;
   },
-
-  me: async (): Promise<User> => {
-      await delay(400); // Quick check
-      // Spring Boot Endpoint: GET /api/v1/auth/me
-      // Validates the HTTP-Only cookie or Bearer token
-      // If valid, returns User. If 401, throws error.
-      
-      const user = storageService.getUser();
-      if (!user) throw new Error("No session");
-      return user; 
+  changePassword: async (username: string, current: string, password: string) => {
+    const r = await request<Begun>('POST', '/auth/change-password', { current: await stretch(current, username), key: await stretch(checked(password), username) });
+    setSession(r.token);
   },
-
-  verifyOtp: async (code: string): Promise<boolean> => {
-    await delay(1000);
-    // Spring Boot Endpoint: POST /api/v1/auth/verify-otp
-    return code === '1234'; 
-  },
-
-  changePassword: async (current: string, newPass: string): Promise<void> => {
-      await delay(800);
-      // Spring Boot Endpoint: POST /api/v1/auth/change-password
-      // Body: { current, newPass }
-  },
-
-  deleteAccount: async (): Promise<void> => {
-      await delay(1500);
-      // Spring Boot Endpoint: DELETE /api/v1/auth/account
-      storageService.clearUser();
-  }
+  newRecoveryCode: () => request<{ recoveryCode: string }>('POST', '/auth/recovery-code').then(r => r.recoveryCode),
+  me: () => request<Me>('GET', '/auth/me'),
+  /** In a browser-only copy another tab may share this session, so only this tab forgets it. */
+  logout: async () => { if (!isLocal()) await request('POST', '/auth/logout').catch(() => {}); setSession(null); },
+  deleteAccount: async () => { await request('DELETE', '/auth/account'); setSession(null); },
 };

@@ -1,0 +1,31 @@
+@import '@fontsource-variable/plus-jakarta-sans';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { -webkit-tap-highlight-color: transparent; }
+  body { @apply bg-slate-50 font-sans text-slate-700 dark:bg-slate-950 dark:text-slate-300; }
+  h1, h2, h3, h4 { @apply text-slate-900 dark:text-white; text-wrap: balance; }
+  :focus-visible { @apply outline outline-2 outline-offset-2 outline-indigo-500; }
+  ::selection { @apply bg-indigo-600 text-white; }
+  .dark { color-scheme: dark; }
+}
+@layer components {
+  /* a hexagon with soft corners, from the logo: people, circles and hobbies all use it */
+  .hex {
+    --hex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M50 7 88 28.500v43L50 93 12 71.500v-43z' stroke='%23000' stroke-width='14' stroke-linejoin='round'/%3E%3C/svg%3E");
+    -webkit-mask: var(--hex) center / 100% 100% no-repeat; mask: var(--hex) center / 100% 100% no-repeat;
+  }
+  .card { @apply rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900; }
+  .muted { @apply text-slate-500 dark:text-slate-400; }
+  .link { @apply font-semibold text-indigo-600 underline-offset-4 hover:underline dark:text-indigo-300; }
+  .chip { @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-600 transition-colors dark:border-slate-700 dark:text-slate-300; }
+  button.chip { @apply hover:border-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-200; }
+  .chip.on { @apply border-indigo-600 bg-indigo-600 text-white hover:text-white dark:hover:text-white; }
+  .tag { @apply inline-block rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300; }
+  .field { @apply w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-slate-900 placeholder-slate-400 transition-colors focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:ring-indigo-800; }
+  .label { @apply mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-200; }
+  .page { @apply mx-auto w-full max-w-6xl p-4 md:p-8; }
+}
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 1ms !important; transition-duration: 1ms !important; } }

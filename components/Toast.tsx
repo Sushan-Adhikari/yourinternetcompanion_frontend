@@ -1,47 +1,28 @@
-
-import React, { useEffect } from 'react';
-import { CheckCircle, AlertCircle, Info, X } from 'lucide-react';
+import { AlertCircle, CheckCircle, Info, X } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 
 export type ToastType = 'success' | 'error' | 'info';
+export interface ToastState { message: string; type: ToastType; id: number }
+const ICONS = { success: <CheckCircle size={20} className="shrink-0 text-emerald-400" />, error: <AlertCircle size={20} className="shrink-0" />, info: <Info size={20} className="shrink-0 text-indigo-300" /> };
 
-interface ToastProps {
-  message: string;
-  type: ToastType;
-  isVisible: boolean;
-  onClose: () => void;
-}
-
-export const Toast: React.FC<ToastProps> = ({ message, type, isVisible, onClose }) => {
+export const Toast = ({ toast, onClose }: { toast: ToastState | null; onClose: () => void }) => {
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (isVisible) {
-      const timer = setTimeout(() => {
-        onClose();
-      }, 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [isVisible, onClose]);
-
-  if (!isVisible) return null;
-
-  const bgColors = {
-    success: 'bg-slate-900 dark:bg-slate-800 text-white',
-    error: 'bg-red-500 text-white',
-    info: 'bg-indigo-600 text-white',
-  };
-
-  const icons = {
-    success: <CheckCircle size={20} className="text-green-400" />,
-    error: <AlertCircle size={20} />,
-    info: <Info size={20} />,
-  };
-
+    if (!toast) return;
+    ref.current?.showPopover?.(); // above any open dialog
+    const t = setTimeout(onClose, toast.type === 'error' ? 6000 : 3500);
+    return () => clearTimeout(t);
+  }, [toast, onClose]);
   return (
-    <div className={`fixed bottom-24 md:bottom-8 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-3 px-6 py-3 rounded-full shadow-2xl animate-in slide-in-from-bottom-5 fade-in duration-300 ${bgColors[type]}`}>
-      {icons[type]}
-      <span className="font-medium text-sm">{message}</span>
-      <button onClick={onClose} className="ml-2 hover:opacity-75">
-        <X size={16} />
-      </button>
+    <div role="status">
+      {toast && (
+        <div key={toast.id} ref={ref} popover="manual" className={`inset-auto bottom-24 left-1/2 m-0 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl border-0 p-0 shadow-xl lg:bottom-8 ${toast.type === 'error' ? 'bg-red-600' : 'bg-slate-900 dark:bg-slate-700'} text-white`}>
+          <div className="flex items-center gap-3 py-3 pl-5 pr-3">
+            {ICONS[toast.type]}<span className="text-sm font-medium">{toast.message}</span>
+            <button type="button" onClick={onClose} aria-label="Close message" className="rounded-lg p-1.5 hover:bg-white/15"><X size={16} /></button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

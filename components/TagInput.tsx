@@ -1,89 +1,28 @@
-import React, { useState } from 'react';
-import { X, Plus, Hash } from 'lucide-react';
-import { Interest } from '../types';
+import { Plus, X } from 'lucide-react';
+import { useId, useState } from 'react';
+import { HOBBIES } from 'yourinternetcompanion-backend';
+import type { Interest } from '../types';
 
-interface TagInputProps {
-  interests: Interest[];
-  onChange: (interests: Interest[]) => void;
-  label?: string;
-}
-
-export const TagInput: React.FC<TagInputProps> = ({ interests, onChange, label }) => {
-  const [inputValue, setInputValue] = useState('');
-  
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && inputValue.trim()) {
-      e.preventDefault();
-      addTag(inputValue.trim());
-    }
+const SORTED = [...HOBBIES].sort((a, b) => a.name.localeCompare(b.name));
+/** Pick hobbies from the list used for matching, and add tags of your own. */
+export const TagInput = ({ interests, onChange }: { interests: Interest[]; onChange: (interests: Interest[]) => void }) => {
+  const [text, setText] = useState(''), id = useId(), tags = interests.filter(i => i.hobby === undefined), has = (h: Interest) => interests.some(i => i.hobby === h.hobby);
+  const toggle = (h: Interest) => onChange(has(h) ? interests.filter(i => i.hobby !== h.hobby) : [...interests, h]);
+  const add = () => {
+    const name = text.trim().replace(/\s+/g, ' '), known = HOBBIES.find(h => h.name.toLowerCase() === name.toLowerCase());
+    if (known ? !has(known) : name && !interests.some(i => i.name.toLowerCase() === name.toLowerCase())) onChange([...interests, known ?? { id: `t-${name.toLowerCase()}`, name }]);
+    setText('');
   };
-
-  const addTag = (name: string) => {
-    if (interests.some(i => i.name.toLowerCase() === name.toLowerCase())) {
-        setInputValue('');
-        return;
-    }
-
-    const newInterest: Interest = {
-      id: Date.now().toString(),
-      name: name,
-      category: 'Lifestyle', // Default
-      level: 'Beginner'
-    };
-    
-    onChange([...interests, newInterest]);
-    setInputValue('');
-  };
-
-  const removeTag = (id: string) => {
-    onChange(interests.filter(i => i.id !== id));
-  };
-
   return (
-    <div className="w-full">
-      {label && <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">{label}</label>}
-      
-      <div className="flex flex-wrap gap-2 mb-3">
-        {interests.map((interest) => (
-          <span 
-            key={interest.id} 
-            className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-800"
-          >
-            {interest.name}
-            <button 
-              type="button"
-              onClick={() => removeTag(interest.id)}
-              className="hover:bg-indigo-200 dark:hover:bg-indigo-800 rounded-full p-0.5 transition-colors"
-            >
-              <X size={14} />
-            </button>
-          </span>
-        ))}
+    <div>
+      <div role="group" aria-label="Hobbies" className="flex flex-wrap gap-2">{SORTED.map(h => <button key={h.id} type="button" aria-pressed={has(h)} onClick={() => toggle(h)} className={`chip ${has(h) ? 'on' : ''}`}>{h.name}</button>)}</div>
+      <label className="label mt-5" htmlFor={id}>Something else?</label>
+      <div className="flex gap-2">
+        <input id={id} className="field" maxLength={30} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} placeholder="Pottery, trail running…" />
+        <button type="button" onClick={add} disabled={!text.trim()} aria-label="Add tag" className="rounded-xl border border-slate-300 px-4 text-slate-600 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"><Plus size={20} /></button>
       </div>
-
-      <div className="relative">
-        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-            <Hash size={16} />
-        </div>
-        <input
-          type="text"
-          value={inputValue}
-          onChange={(e) => setInputValue(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="Add an interest (e.g. Sourdough Baking) and press Enter"
-          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 py-2.5 pl-10 pr-12 text-slate-900 dark:text-white placeholder-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900 focus:outline-none transition-all"
-        />
-        <button 
-            type="button"
-            onClick={() => inputValue && addTag(inputValue)}
-            className="absolute right-2 top-2 p-1 bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-300 rounded-lg hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600 transition-colors"
-        >
-            <Plus size={18} />
-        </button>
-      </div>
-      <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
-        Specific tags help our AI find better matches for you.
-      </p>
+      <p className="muted mt-1.5 text-sm">Your own tags show on your profile. Matching uses the hobbies above.</p>
+      {tags.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{tags.map(t => <span key={t.id} className="chip on">{t.name}<button type="button" aria-label={`Remove ${t.name}`} onClick={() => onChange(interests.filter(i => i !== t))} className="-mr-1 rounded-full p-0.5 hover:bg-white/20"><X size={14} /></button></span>)}</div>}
     </div>
   );
 };
