@@ -6,7 +6,7 @@ import { isLocal } from '../services/client';
 const ANSWERS: [string, string][] = [
   ['How does the matching work?', 'It compares the hobbies you picked with those of everybody else. How much two hobbies have in common was learned from a survey in which 1,010 young people rated 32 hobbies. So two people can match well without picking the same things. An 80% match means you two are more alike than 80 of 100 random pairs from that survey. Your messages, posts and pictures are never used.'],
   ['Who are the sample people?', 'Invented profiles, marked with the word Sample, so the site is not empty when you try it. They accept every request, and a program writes their replies.'],
-  ['How do I talk to a real person here?', 'This copy of the site keeps everything in your browser, so friends on other devices cannot see you. You can still try it with two people: open Messages, follow the link to a second tab, and make another account there.'],
+  ['How do I talk to a real person here?', 'Not yet. This is a demo without a server, so everything stays in your browser and friends on other devices cannot see you. You can play both people yourself: open Messages, follow the link to a new tab, and make another account there.'],
   ['What are coins for?', 'You can give them to somebody whose post you liked, or spend 50 to keep your own post at the top for a day. You start with 50 and can collect 20 every day. They cannot be bought or sold.'],
   ['How do I get the verified badge?', 'Open Settings and send a short note. The people who run the site decide. No documents are needed.'],
   ['Can I make my own circle?', 'Not yet. There are ten circles, and you can use #tags inside them for smaller topics.'],
@@ -15,7 +15,7 @@ const ANSWERS: [string, string][] = [
 ];
 export const HelpCenter = () => {
   const [q, setQ] = useState(''), words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const all: [string, string][] = isLocal() ? ANSWERS : ANSWERS.map(([a, b]) => (a.startsWith('How do I talk') ? [a, 'Ask a friend to sign up, then find them with Search and connect. To try it alone, open a private window and make a second account.'] : [a, b]));
+  const all: [string, string][] = isLocal() ? ANSWERS : ANSWERS.map(([a, b]) => (a.startsWith('How do I talk') ? [a, 'Open your profile and press Invite a friend. The link leads to your profile, and they can connect with you as soon as they have an account. If they already have one, find them with Search.'] : [a, b]));
   const shown = all.filter(([a, b]) => words.every(w => `${a} ${b}`.toLowerCase().includes(w)));
   return (
     <Plain><h1 className="mb-5 text-4xl font-extrabold tracking-tight">Help</h1>

@@ -23,7 +23,9 @@ Pick a few hobbies, see who you match with, and talk to them.
 
 ### Try it with two people
 
-The public page has no server behind it for now, so it keeps everything in your browser and cannot reach other devices. Open **Messages** and follow **open a second tab as somebody else**. The two tabs are two people who can connect, chat and like each other's posts.
+Without a server, the page keeps everything in your browser, so people on other devices cannot reach you. The sample people answer, and you can play both sides of a real chat: open **Messages** and follow **play the second person in a new tab**.
+
+With a server behind it, nothing of this is needed. Press **Invite a friend** on your profile and send the link. Your friend signs up, lands on your profile, and you chat between two devices. To connect the page to a server, write its address in `public/server.json`.
 
 People marked **Sample** are invented. They accept every request, and a program writes their replies, which are labelled as automatic.
 
@@ -81,7 +83,7 @@ To use a server, start the [backend](https://github.com/Sushan-Adhikari/yourinte
 npm test           # needs Google Chrome
 ```
 
-Nine scenarios run in a real browser: signing up and in, the recovery code, two people chatting, a post with a poll and a picture, events, a report reaching the admin, deleting an account, the second tab, and every page at phone width. If the backend is cloned next to this folder with its packages installed, all but the second-tab one also run against the real server.
+Eleven scenarios run in a real browser: the front page, signing in and the recovery code, two people chatting, a post with a poll and a picture, events, a report reaching the admin, deleting an account, every page at phone width, the second tab, an invited friend, and the check for new people. If the backend is cloned next to this folder with its packages installed, all but the second-tab one run against the real server. The last two need it.
 
 ## Limits
 

@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 're
 import { Avatar, PersonName } from '../components/Avatar';
 import { Button } from '../components/Button';
 import { EmptyState } from '../components/EmptyState';
+import { Invite } from '../components/Invite';
 import { Confirm } from '../components/Modal';
 import { Private } from '../components/Private';
 import { Loading } from '../components/Skeleton';
@@ -36,7 +37,7 @@ export const Messages = ({ with: id }: { with: string }) => {
       <section aria-label="Conversations" className={`w-full shrink-0 flex-col border-r border-slate-200 bg-white md:flex md:w-80 dark:border-slate-800 dark:bg-slate-900 ${id ? 'hidden' : 'flex'}`}>
         <div className="p-4 pb-3"><h1 className="mb-3 text-2xl font-extrabold">Messages</h1><div className="relative"><Search size={18} className="absolute left-3.5 top-3 text-slate-400" /><input aria-label="Search conversations" placeholder="Search conversations" className="field py-2 pl-10" value={filter} onChange={e => setFilter(e.target.value)} /></div></div>
         <div className="flex-1 overflow-y-auto px-2 pb-4">
-          {!chats.data ? <div className="p-2"><Loading error={chats.error} retry={chats.reload} tall="h-16" /></div> : !shown.length ? <p className="muted px-3 py-6">{q ? 'No conversation has that in it.' : 'No conversations yet.'}</p> : <ul>{shown.map(c => {
+          {!chats.data ? <div className="p-2"><Loading error={chats.error} retry={chats.reload} tall="h-16" /></div> : !shown.length ? <div className="space-y-4 px-3 py-6"><p className="muted">{q ? 'No conversation has that in it.' : 'No conversations yet.'}</p>{!q && <Invite />}</div> : <ul>{shown.map(c => {
             const last = c.messages.at(-1)!;
             return <li key={c.user.id}><a href={address('messages', c.user.id)} aria-current={c.user.id === id ? 'page' : undefined} className={`flex items-center gap-3 rounded-xl p-3 ${c.user.id === id ? 'bg-indigo-100 dark:bg-indigo-950' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}`}><Avatar person={c.user} size="lg" isOnline={c.user.isOnline} /><span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-2"><PersonName person={c.user} className="font-bold text-slate-900 dark:text-white" /><span className="muted shrink-0 text-xs">{stamp(last.at)}</span></span><span className="flex items-center gap-2"><span className={`flex-1 truncate text-sm ${c.unread ? 'font-semibold text-slate-900 dark:text-white' : 'muted'}`}>{last.from === me.id && 'You: '}{last.text}</span>{c.unread > 0 && <span className="rounded-full bg-honey-400 px-2 text-xs font-bold text-honey-900">{c.unread}<span className="sr-only"> unread</span></span>}</span></span></a></li>;
           })}</ul>}

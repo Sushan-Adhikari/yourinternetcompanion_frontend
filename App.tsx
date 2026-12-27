@@ -97,9 +97,9 @@ export default function App() {
   if (!me || !state) {
     if (PUBLIC.includes(view)) return shell(view === 'help' ? <HelpCenter /> : <InfoPage type={view as 'about' | 'privacy' | 'terms'} />);
     if (view === '') return shell(<Landing />);
-    return shell(<Auth key={view} start={view === 'join' ? 'join' : 'login'} onDone={m => { update(m); if (view === 'join' || view === 'login') go('home'); }} />);
+    return shell(<Auth key={view} start={view === 'join' || view === 'user' ? 'join' : 'login'} invited={view === 'user'} onDone={m => { update(m); if (view === 'join' || view === 'login') go('home'); }} />);
   }
-  if (me.isNew) return shell(<AppContext value={state}><Onboarding onDone={() => { setParty(true); go('home'); }} onLogout={logout} /></AppContext>);
+  if (me.isNew) return shell(<AppContext value={state}><Onboarding onDone={() => { setParty(true); if (view !== 'user') go('home'); }} onLogout={logout} /></AppContext>);
 
   const page = () => {
     switch (view) {

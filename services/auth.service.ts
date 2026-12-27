@@ -11,8 +11,8 @@ export const authService = {
     const r = await request<Begun>('POST', '/auth/login', { username, key: await stretch(password, username) });
     setSession(r.token, remember); return r.user;
   },
-  register: async (name: string, username: string, password: string, remember: boolean) => {
-    const r = await request<Begun>('POST', '/auth/register', { name, username, key: await stretch(checked(password), username) });
+  register: async (name: string, username: string, password: string, remember: boolean, human?: string) => {
+    const r = await request<Begun>('POST', '/auth/register', { name, username, key: await stretch(checked(password), username), human });
     setSession(r.token, remember); return { user: r.user, recoveryCode: r.recoveryCode! };
   },
   resetPassword: async (username: string, code: string, password: string) => {

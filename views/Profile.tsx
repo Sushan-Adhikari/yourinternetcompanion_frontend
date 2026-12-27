@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Avatar, PersonName } from '../components/Avatar';
 import { Button } from '../components/Button';
 import { Input } from '../components/Input';
+import { Invite } from '../components/Invite';
 import { PostList } from '../components/PostCard';
 import { Loading } from '../components/Skeleton';
 import { TagInput } from '../components/TagInput';
@@ -22,7 +23,7 @@ export const Profile = ({ theme, toggleTheme }: { theme: Theme; toggleTheme: () 
       <section className="card flex flex-col items-center gap-6 p-6 text-center sm:flex-row sm:text-left md:p-8">
         <Avatar person={me} size="2xl" />
         <div className="min-w-0 flex-1"><h1 className="flex justify-center text-3xl font-extrabold sm:justify-start"><PersonName person={me} /></h1><p className="muted mt-1 flex flex-wrap items-center justify-center gap-x-4 text-sm sm:justify-start"><span>@{me.username}</span>{me.location && <span className="flex items-center gap-1"><MapPin size={15} />{me.location}</span>}<span>Here since {month(me.joined)}</span></p>{me.bio && <p className="mt-3 max-w-xl [overflow-wrap:anywhere]">{me.bio}</p>}<div className="mt-4 flex flex-wrap justify-center gap-2 sm:justify-start">{me.interests.map(i => <span key={i.id} className="tag">{i.name}</span>)}</div></div>
-        <div className="flex gap-2 sm:flex-col"><Button size="sm" icon={<Pencil size={16} />} onClick={() => setEditing(true)}>Edit profile</Button><Button size="sm" variant="outline" icon={<Coins size={16} />} onClick={openCoins}>{me.coins} coins</Button></div>
+        <div className="flex flex-wrap justify-center gap-2 sm:flex-col"><Button size="sm" icon={<Pencil size={16} />} onClick={() => setEditing(true)}>Edit profile</Button><Button size="sm" variant="outline" icon={<Coins size={16} />} onClick={openCoins}>{me.coins} coins</Button><Invite /></div>
       </section>
       <div className="mt-8 grid gap-8 lg:grid-cols-3">
         <aside className="space-y-6">

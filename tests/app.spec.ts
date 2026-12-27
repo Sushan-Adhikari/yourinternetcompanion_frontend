@@ -90,9 +90,37 @@ test('two people meet, chat live, and see typing and seen marks', async ({ visit
 test('the second-tab link opens the site as somebody else', async ({ visit }, info) => {
   test.skip(info.project.name === 'server', 'a server needs no second tab');
   const a = await visit(); await join(a, 'First'); await nav(a, 'Messages');
-  const [b] = await Promise.all([a.context().waitForEvent('page'), a.getByRole('link', { name: 'open a second tab as somebody else' }).click()]);
+  const [b] = await Promise.all([a.context().waitForEvent('page'), a.getByRole('link', { name: 'play the second person in a new tab' }).click()]);
   await expect(b.getByRole('heading', { name: 'Make an account' })).toBeVisible();
   await a.reload(); await expect(a.getByRole('heading', { name: 'Messages' })).toBeVisible();
+});
+
+test('an invited friend signs up and lands on the profile', async ({ visit }, info) => {
+  test.skip(info.project.name === 'browser', 'without a server nobody else could open the link');
+  const a = await visit(); await join(a, 'Sarita');
+  await a.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await nav(a, 'Messages'); await a.getByRole('button', { name: 'Invite a friend' }).click();
+  await expect(a.getByText('Link copied. Send it to a friend.')).toBeVisible();
+  const link = await a.evaluate(() => navigator.clipboard.readText()), b = await visit(link.split('/').slice(3).join('/'));
+  await expect(b.getByText('A friend invited you.')).toBeVisible();
+  await b.getByLabel('Your name').fill('Milan'); await b.getByLabel('Username').fill(`milan${Date.now() % 1e8}`); await b.getByLabel('Password').fill(PASSWORD);
+  await b.getByRole('button', { name: 'Make account' }).click(); await b.getByRole('button', { name: 'I have saved it' }).click();
+  for (const h of ['Reading', 'Pets', 'Writing']) await b.getByRole('button', { name: h, exact: true }).click();
+  await b.getByRole('button', { name: 'Continue' }).click(); await b.getByRole('button', { name: 'See my matches' }).click();
+  await expect(b.getByRole('heading', { name: 'Posts by Sarita' })).toBeVisible();
+  await b.getByRole('button', { name: 'Connect', exact: true }).click(); await expect(b.getByRole('button', { name: 'Request sent' })).toBeVisible();
+});
+
+test('the check for people is shown when the server asks for it, and its answer is sent', async ({ visit }, info) => {
+  test.skip(info.project.name === 'browser', 'only a server asks');
+  const page = await visit(); let sent: { human?: string } = {};
+  await page.route('**/api/v1/status', async r => { const answer = await r.fetch(); await r.fulfill({ response: answer, json: { ...(await answer.json()), check: '1x00000000000000000000AA' } }); });
+  await page.route('**/api/v1/auth/register', r => { sent = r.request().postDataJSON() as typeof sent; return r.continue(); });
+  await page.goto('/#/join'); await page.reload();
+  await page.getByLabel('Your name').fill('Person'); await page.getByLabel('Username').fill(`person${Date.now() % 1e8}`); await page.getByLabel('Password').fill(PASSWORD);
+  await expect(page.locator('[name=cf-turnstile-response]')).toHaveValue(/.+/, { timeout: 20_000 });
+  await page.getByRole('button', { name: 'Make account' }).click(); await expect(page.getByTestId('code')).toBeVisible();
+  expect(sent.human).toBe('XXXX.DUMMY.TOKEN.XXXX');
 });
 
 test('a post with a poll and a picture is seen, liked, answered and deleted', async ({ visit }) => {
