@@ -50,6 +50,16 @@ test('the front page matches people live and carries the hobbies into the new ac
   await expect(page.getByRole('button', { name: 'Physics', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('the page on how it works calculates with the hobbies you pick', async ({ visit }) => {
+  const page = await visit('#/how'), parts = page.getByText('Estimated chance').locator('xpath=../..').getByRole('listitem');
+  await expect(parts).toHaveCount(4);
+  await page.getByRole('button', { name: 'Physics', exact: true }).click();
+  await expect(parts).toHaveCount(5);
+  // the parts have to add up to the total, except for rounding
+  const values = (await parts.allInnerTexts()).map(t => Number(t.split('\n').at(-1)!.replace('−', '-'))), total = Number((await page.getByText('Estimated chance').locator('xpath=..').innerText()).match(/(\d+)%/)![1]);
+  expect(Math.abs(values.reduce((a, b) => a + b, 0) - total)).toBeLessThan(1);
+});
+
 test('signing out and in, a wrong password, and the recovery code', async ({ visit }) => {
   const page = await visit(), { user, code } = await join(page, 'Nabin');
   await page.reload();
@@ -185,5 +195,5 @@ test('nothing is wider than a phone', async ({ visit }) => {
   const page = await visit(); await page.setViewportSize({ width: 360, height: 740 });
   const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth), page.url()).toBeLessThanOrEqual(360);
   await fits(); await join(page, 'Phone');
-  for (const r of ['home', 'discover', 'discover/circles', 'messages', 'events', 'notifications', 'profile', 'settings', 'circle/Music', 'help', 'about', 'privacy', 'terms']) { await page.goto(`/#/${r}`); await expect(page.locator('h1').first()).toBeVisible(); await page.waitForTimeout(150); await fits(); }
+  for (const r of ['home', 'discover', 'discover/circles', 'messages', 'events', 'notifications', 'profile', 'settings', 'circle/Music', 'help', 'how', 'about', 'privacy', 'terms']) { await page.goto(`/#/${r}`); await expect(page.locator('h1').first()).toBeVisible(); await page.waitForTimeout(150); await fits(); }
 });

@@ -44,6 +44,8 @@ The idea is from my third-semester project at Kathmandu University. I made this 
 
 ## How it works
 
+The [page in the app](https://sushan-adhikari.github.io/yourinternetcompanion_frontend/#/how) explains the matching with your own hobbies, the math behind it, the way of a message, and the limits.
+
 ```mermaid
 flowchart TD
   views[views/ and components/] --> services[services/*.service.ts<br>one function per request]

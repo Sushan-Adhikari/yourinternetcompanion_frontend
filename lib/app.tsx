@@ -5,7 +5,7 @@ import type { Live, Me, User } from '../types';
 
 // ---- addresses: #/messages/<id>, #/circle/<name> and so on, so links, reload and the back button work ----
 
-export type View = 'home' | 'discover' | 'messages' | 'events' | 'profile' | 'notifications' | 'settings' | 'admin' | 'circle' | 'post' | 'user' | 'about' | 'privacy' | 'terms' | 'help' | 'join' | 'login' | '';
+export type View = 'home' | 'discover' | 'messages' | 'events' | 'profile' | 'notifications' | 'settings' | 'admin' | 'circle' | 'post' | 'user' | 'about' | 'privacy' | 'terms' | 'help' | 'how' | 'join' | 'login' | '';
 const read = () => { const [view, ...rest] = location.hash.replace(/^#\/?/, '').split('/'); let arg = rest.join('/'); try { arg = decodeURIComponent(arg); } catch { /* leave it */ } return { view: view as View, arg }; };
 export const address = (view: View, arg?: string) => `#/${view}${arg ? `/${encodeURIComponent(arg)}` : ''}`;
 export const go = (view: View, arg?: string) => { location.hash = address(view, arg); };

@@ -7,7 +7,7 @@ import { CircleIcon } from '../components/CircleIcon';
 import { Footer } from '../components/Footer';
 import { Honeycomb } from '../components/Honeycomb';
 import { Logo, Wordmark } from '../components/Logo';
-import { go } from '../lib/app';
+import { address, go } from '../lib/app';
 import { keepPicks, readPicks } from '../lib/picks';
 
 // the order that makes the first rows of the honeycomb varied
@@ -42,7 +42,7 @@ export const Landing = () => {
               {ideas.length > 0 && picked.length > 0 && <p className="mt-4 text-sm">People like you also enjoy {ideas.map((x, i) => <span key={x.interest.id}>{i > 0 && (i === ideas.length - 1 ? ' and ' : ', ')}<button type="button" className="link" onClick={() => toggle(x.interest.hobby!)}>{x.interest.name.toLowerCase()}</button></span>)}.</p>}
             </div>
             <Button size="lg" onClick={join} disabled={picked.length < 1}>Join with these hobbies</Button>
-            <p className="muted mt-4 max-w-md text-sm">These are sample people. The matching is real: it was learned from a survey in which 1,010 young people rated their hobbies.</p>
+            <p className="muted mt-4 max-w-md text-sm">These are sample people. The matching is real: it was learned from a survey in which 1,010 young people rated their hobbies. <a className="link" href={address('how')}>See how it works</a></p>
           </div>
         </section>
         <section className="bg-slate-50 py-16 dark:bg-slate-900">

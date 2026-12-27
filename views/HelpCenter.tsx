@@ -1,6 +1,7 @@
 import { Search } from 'lucide-react';
 import { useState } from 'react';
 import { Plain } from '../components/Plain';
+import { address } from '../lib/app';
 import { isLocal } from '../services/client';
 
 const ANSWERS: [string, string][] = [
@@ -22,6 +23,7 @@ export const HelpCenter = () => {
       <div className="relative mb-8"><Search size={20} className="absolute left-3.5 top-3 text-slate-400" /><input aria-label="Search for answers" placeholder="Search for answers" className="field pl-11" value={q} onChange={e => setQ(e.target.value)} /></div>
       {shown.map(([a, b]) => <details key={a} open={!!q || undefined} className="border-t border-slate-200 py-4 dark:border-slate-800"><summary className="cursor-pointer text-lg font-bold text-slate-900 dark:text-white">{a}</summary><p className="mt-3 leading-relaxed">{b}</p></details>)}
       {!shown.length && <p>No answer has those words in it.</p>}
-      <p className="mt-10">Something wrong or missing? <a className="link" href="https://github.com/Sushan-Adhikari/yourinternetcompanion_frontend/issues">Open an issue on GitHub</a>.</p></Plain>
+      <p className="mt-10">More about the matching, the messages and the server is in <a className="link" href={address('how')}>how it works</a>.</p>
+      <p className="mt-3">Something wrong or missing? <a className="link" href="https://github.com/Sushan-Adhikari/yourinternetcompanion_frontend/issues">Open an issue on GitHub</a>.</p></Plain>
   );
 };

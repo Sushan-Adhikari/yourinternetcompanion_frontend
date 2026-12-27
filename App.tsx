@@ -24,6 +24,7 @@ import { Dashboard } from './views/Dashboard';
 import { Discover } from './views/Discover';
 import { Events } from './views/Events';
 import { HelpCenter } from './views/HelpCenter';
+import { HowItWorks } from './views/HowItWorks';
 import { InfoPage } from './views/InfoPage';
 import { Landing } from './views/Landing';
 import { Messages } from './views/Messages';
@@ -34,7 +35,7 @@ import { PostPage } from './views/PostPage';
 import { Profile } from './views/Profile';
 import { Settings } from './views/Settings';
 
-const PUBLIC: View[] = ['about', 'privacy', 'terms', 'help'];
+const PUBLIC: View[] = ['about', 'privacy', 'terms', 'help', 'how'];
 const startTheme = (): Theme => (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
 
 export default function App() {
@@ -95,7 +96,7 @@ export default function App() {
   if (!ready) return <div className="flex min-h-dvh items-center justify-center" role="status" aria-label="Loading"><div className="animate-pulse"><Logo size={72} /></div></div>;
   if (offline && !me) return shell(<div className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center"><Logo size={64} /><h1 className="text-xl font-bold">The server cannot be reached</h1><Button onClick={() => void refreshMe()}>Try again</Button></div>);
   if (!me || !state) {
-    if (PUBLIC.includes(view)) return shell(view === 'help' ? <HelpCenter /> : <InfoPage type={view as 'about' | 'privacy' | 'terms'} />);
+    if (PUBLIC.includes(view)) return shell(view === 'help' ? <HelpCenter /> : view === 'how' ? <HowItWorks /> : <InfoPage type={view as 'about' | 'privacy' | 'terms'} />);
     if (view === '') return shell(<Landing />);
     return shell(<Auth key={view} start={view === 'join' || view === 'user' ? 'join' : 'login'} invited={view === 'user'} onDone={m => { update(m); if (view === 'join' || view === 'login') go('home'); }} />);
   }
@@ -115,6 +116,7 @@ export default function App() {
       case 'post': return <PostPage key={arg} id={arg} />;
       case 'admin': if (me.isAdmin) return <Admin />; break;
       case 'help': return <HelpCenter />;
+      case 'how': return <HowItWorks />;
       case 'about': case 'privacy': case 'terms': return <InfoPage type={view} />;
     }
     return <EmptyState icon={<Plus size={28} className="rotate-45" />} title="This page does not exist" description="The link may be old or mistyped." action={<Button onClick={() => go('home')}>Go home</Button>} />;
