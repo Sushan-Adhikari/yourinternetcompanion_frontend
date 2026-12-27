@@ -8,7 +8,8 @@ const test = base.extend<{ visit: (path?: string) => Promise<Page> }>({
       const context = server ? await browser.newContext() : shared;
       if (server) all.push(context);
       const page = await context.newPage();
-      if (server) await page.route('**/server.json', r => r.fulfill({ json: { url: 'http://127.0.0.1:8791' } }));
+      // never the address of the public server: the tests make accounts
+      await page.route('**/server.json', r => r.fulfill({ json: { url: server ? 'http://127.0.0.1:8791' : null } }));
       page.on('pageerror', e => errors.push(e.message));
       await page.goto(`/${path}`);
       return page;

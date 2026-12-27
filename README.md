@@ -23,9 +23,7 @@ Pick a few hobbies, see who you match with, and talk to them.
 
 ### Try it with two people
 
-Without a server, the page keeps everything in your browser, so people on other devices cannot reach you. The sample people answer, and you can play both sides of a real chat: open **Messages** and follow **play the second person in a new tab**.
-
-With a server behind it, nothing of this is needed. Press **Invite a friend** on your profile and send the link. Your friend signs up, lands on your profile, and you chat between two devices. To connect the page to a server, write its address in `public/server.json`.
+Press **Invite a friend** on your profile and send the link. Your friend signs up, lands on your profile, and you chat from two devices. To try it alone, open the link in another browser or a private window and make a second account.
 
 People marked **Sample** are invented. They accept every request, and a program writes their replies, which are labelled as automatic.
 
@@ -71,11 +69,10 @@ npm ci
 npm run dev        # http://localhost:3000
 ```
 
-To use a server, start the [backend](https://github.com/Sushan-Adhikari/yourinternetcompanion_backend#run-it) and write its address in `public/server.json`:
+`public/server.json` holds the address of the server, and it points to the public one. Change it for your own copy:
 
-```json
-{ "url": "http://localhost:8787" }
-```
+- `{ "url": null }` keeps everything in your browser. Other devices cannot reach you then, but you can play both sides of a chat: open **Messages** and follow **play the second person in a new tab**.
+- `{ "url": "http://localhost:8787" }` uses the [backend](https://github.com/Sushan-Adhikari/yourinternetcompanion_backend#run-it) on your computer.
 
 ## Test it
 
@@ -89,7 +86,7 @@ Eleven scenarios run in a real browser: the front page, signing in and the recov
 
 - Only the home page, dates and times are translated (Spanish, French, Hindi, Nepali).
 - Messages are not end-to-end encrypted.
-- The browser copy holds about 5 MB, so a few dozen pictures fill it.
+- Without a server, the browser holds about 5 MB, so a few dozen pictures fill it.
 
 ## Licence
 
